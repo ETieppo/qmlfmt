@@ -1,12 +1,13 @@
 namespace qmlfmt
 
 priv const CONFIG_NAME: str = ".qmlfmt.toml"
+priv const MISNAMED_CONFIG_NAME: str = "qmlfmt.toml"
 
-pub fn load_settings(filename: str) -> FormatSettingsProps
+pub fn load_settings(filename: str, mut misnamed_configs: Set<str>) -> FormatSettingsProps
     needs { std.sys.Fs }
     fails { std.sys.IoError, ConfigErrorProps }
 {
-    let .Some(path) = find_config(filename)? else { return FormatSettingsProps {} }
+    let .Some(path) = find_config(filename, mut misnamed_configs)? else { return FormatSettingsProps {} }
     let content = std.sys.Fs.read(path)?
     let document = try { toml.parse_bytes(content)? } catch {
         toml.Error { line, col, msg, .. } => fail ConfigErrorProps { message: "$path:$line:$col: $msg" },
@@ -16,7 +17,7 @@ pub fn load_settings(filename: str) -> FormatSettingsProps
     }
 }
 
-priv fn find_config(filename: str) -> Option<str>
+priv fn find_config(filename: str, mut misnamed_configs: Set<str>) -> Option<str>
     needs { std.sys.Fs }
     fails { std.sys.IoError }
 {
@@ -24,6 +25,8 @@ priv fn find_config(filename: str) -> Option<str>
     while true {
         let path = std.path.join(folder, CONFIG_NAME)
         if std.sys.Fs.exists(path)? { return .Some(path) }
+        let misnamed_path = std.path.join(folder, MISNAMED_CONFIG_NAME)
+        if std.sys.Fs.exists(misnamed_path)? { misnamed_configs.insert(misnamed_path) }
         folder = try { std.path.parent(folder)? } catch { std.NotFound { .. } => return .None }
     }
     .None

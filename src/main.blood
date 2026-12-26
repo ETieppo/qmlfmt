@@ -42,9 +42,11 @@ pub fn run(args: Vec<str>) -> u8
         let status = if files.failures.is_empty() { EXIT_OK } else { EXIT_FAILURE }
         for failure in files.failures { std.sys.Stdio.eprintln(failure) }
 
+        let misnamed_configs = Set.new<str>()
         for filename in files.filenames {
-            status = std.num.max(status, run_file(filename, arguments))
+            status = std.num.max(status, run_file(filename, arguments, mut misnamed_configs))
         }
+        for path in misnamed_configs.items_view() { std.sys.Stdio.eprintln("$path: ignored, rename it to .qmlfmt.toml") }
         status
     } catch {
         UsageErrorProps { message } => {
@@ -58,12 +60,12 @@ pub fn run(args: Vec<str>) -> u8
     }
 }
 
-priv fn run_file(filename: str, arguments: ArgumentsProps) -> u8
+priv fn run_file(filename: str, arguments: ArgumentsProps, mut misnamed_configs: Set<str>) -> u8
     needs { std.sys.Stdio, std.sys.Fs }
 {
     try {
         let file = QmlFmt.get_file_content(filename)?
-        let settings = load_settings(filename)?
+        let settings = load_settings(filename, mut misnamed_configs)?
         if arguments.indent_width is .Some(indent_width) { settings.indent_width = indent_width }
         let formatted = try { format_source(file.content, settings)? } catch {
             error => {

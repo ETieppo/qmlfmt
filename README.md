@@ -52,7 +52,7 @@ fold_long_lines = true    # break lines over the column limit
 join_short_bodies = true  # keep `if (a) b()` on one line when it fits
 ```
 
-The nearest `.qmlfmt.toml` is used, starting at the folder of each file and going up. With stdin, the search starts at the current folder.
+The nearest `.qmlfmt.toml` is used, starting at the folder of each file and going up. With stdin, the search starts at the current folder. A `qmlfmt.toml` without the leading dot is ignored with a warning.
 
 ## Build from source
 
