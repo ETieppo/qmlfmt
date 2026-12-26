@@ -1,0 +1,35 @@
+namespace qmlfmt
+
+priv fn is_accepted(source: str, output: str) -> bool fails { FormatErrorEnum } {
+    let tokens = lex(source)?
+    try {
+        ensure_same_content(source, tokens, output)?
+        true
+    } catch { _ => false }
+}
+
+test "blank changes are accepted" {
+    assert is_accepted("Item{x:1}", "Item { x: 1 }")?
+}
+
+test "removed added or changed code is refused" {
+    let source = "Item { x: 1; y: \"a b\" // note\n}"
+    assert is_accepted(source, source)?
+    assert !is_accepted(source, "Item { x: 1; y: \"a b\"\n}")?
+    assert !is_accepted(source, "Item { x: 1 y: \"a b\" // note\n}")?
+    assert !is_accepted(source, "Item { x: 1; y: \"a  b\" // note\n}")?
+    assert !is_accepted(source, "Item { x: 2; y: \"a b\" // note\n}")?
+    assert !is_accepted(source, "Item { x: 1; y: \"a b\" // note\n} Item {}")?
+    assert !is_accepted(source, "Item { x: 1; y: \"a b\" // note")?
+}
+
+test "tokens that would merge are refused" {
+    assert !is_accepted("a - -b", "a --b")?
+    assert !is_accepted("var a", "vara")?
+}
+
+test "line breaks that change javascript are refused" {
+    assert !is_accepted("{ return a }", "{ return\na }")?
+    assert !is_accepted("{ a\nb }", "{ a b }")?
+    assert !is_accepted("{ a++ }", "{ a\n++ }")?
+}
