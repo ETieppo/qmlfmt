@@ -15,9 +15,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - { runner: ubuntu-24.04, platform: linux-x86_64 }
-          - { runner: ubuntu-24.04-arm, platform: linux-arm64 }
-          - { runner: macos-15, platform: macos-arm64 }
+          - { runner: ubuntu-24.04, platform: linux-x86_64, target: x86_64-unknown-linux-musl }
+          - { runner: ubuntu-24.04-arm, platform: linux-arm64, target: aarch64-unknown-linux-musl }
+          - { runner: macos-15, platform: macos-arm64, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -26,6 +26,12 @@ jobs:
       - name: Check that the tag matches the package version
         run: |
           grep -qF "version: \"${GITHUB_REF_NAME#v}\"" package.blood
+
+      - name: Install musl
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang musl-dev
 
       - name: Install Blood
         run: |
@@ -42,12 +48,22 @@ jobs:
       - name: Build
         env:
           BLOOD_CPU: generic
-        run: blood build qmlfmt.main --release -o "$RUNNER_TEMP/qmlfmt"
+        run: blood build qmlfmt.main --release --target "${{ matrix.target }}" -o "$RUNNER_TEMP/qmlfmt"
 
       - name: Try the binary
         run: |
           "$RUNNER_TEMP/qmlfmt" --check spec/Sky.qml
           "$RUNNER_TEMP/qmlfmt" - < spec/Messy.qml | cmp - spec/Messy_formatted.qml
+
+      - name: Try the binary on Alpine
+        if: runner.os == 'Linux'
+        run: |
+          docker create --name alpine_check --network none --workdir /check alpine:3 \
+            sh -c './qmlfmt --check spec/Sky.qml && ./qmlfmt - < spec/Messy.qml | cmp - spec/Messy_formatted.qml'
+          docker cp spec alpine_check:/check/
+          docker cp "$RUNNER_TEMP/qmlfmt" alpine_check:/check/qmlfmt
+          docker start --attach alpine_check
+          docker rm alpine_check
 
       - name: Package
         run: tar -czf "qmlfmt-${{ matrix.platform }}.tar.gz" -C "$RUNNER_TEMP" qmlfmt
