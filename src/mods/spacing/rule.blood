@@ -1,0 +1,41 @@
+namespace qmlfmt
+
+priv const SPACED_KEYWORDS: [str; 25] = [
+    "function", "if", "for", "while", "switch", "with", "catch", "return", "typeof", "case", "in", "of", "delete", "void",
+    "throw", "new", "else", "do", "instanceof", "yield", "await", "const", "let", "var", "extends",
+]
+
+pub fn has_space_before(document: DocumentProps, index: u64) -> bool {
+    if index == 0 || document.is_kind(index - 1, TokenKindEnum.ByteOrderMark) { return false }
+    let had_space = document.tokens[index - 1].end != document.tokens[index].start
+    if document.is_kind(index, TokenKindEnum.LineComment) { return true }
+    if document.is_comment(index) || document.is_comment(index - 1) { return had_space }
+    let before = document.nodes[index - 1].role
+    let role = document.nodes[index].role
+    if role == TokenRoleEnum.Separator || role == TokenRoleEnum.PostfixOperator { return false }
+    if document.is_any(index, [")", "]"]) || document.is_any(index - 1, ["(", "["]) { return false }
+    if before == TokenRoleEnum.Access { return false }
+    if role == TokenRoleEnum.Access { return had_space && document.is_kind(index - 1, TokenKindEnum.Number) }
+    if role is .MemberColon | .CaseColon | .GenericOpen | .GenericClose { return false }
+    if before == TokenRoleEnum.GenericOpen { return false }
+    if before == TokenRoleEnum.PrefixOperator { return would_merge(document, index) }
+    if role == TokenRoleEnum.Close { return document.nodes[index].partner != index - 1 }
+    if starts_suffix(document, index) { return has_space_before_suffix(document, index, had_space) }
+    true
+}
+
+priv fn would_merge(document: DocumentProps, index: u64) -> bool {
+    let last = document.source[document.tokens[index - 1].end - 1]
+    let first = document.source[document.tokens[index].start]
+    last == first && (first == '+' || first == '-')
+}
+
+priv fn starts_suffix(document: DocumentProps, index: u64) -> bool {
+    document.is_kind(index, TokenKindEnum.Template) || document.is_any(index, ["(", "["])
+}
+
+priv fn has_space_before_suffix(document: DocumentProps, index: u64, had_space: bool) -> bool {
+    if document.is_keyword(index - 1, SPACED_KEYWORDS) { return true }
+    if document.is_keyword(index - 1, ["async"]) || document.is(index - 1, "}") { return had_space }
+    document.tokens[index].operand_expected
+}
