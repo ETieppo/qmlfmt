@@ -30,6 +30,7 @@ priv fn keeps_line_semantics(source: [u8], tokens: [TokenProps], index: u64, new
 }
 
 pub fn allows_line_break(source: [u8], tokens: [TokenProps], index: u64) -> bool {
+    if token_is_any(source, tokens[index - 1], ["{", ";"]) { return true }
     !is_keyword(source, tokens, index - 1, NEWLINE_SENSITIVE_WORDS) && !token_is_any(source, tokens[index], ["++", "--", "=>"])
 }
 
