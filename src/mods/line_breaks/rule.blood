@@ -1,0 +1,51 @@
+namespace qmlfmt
+
+priv const MAX_LINE_BREAKS: u64 = 2
+priv const JOINED_KEYWORDS: [str; 3] = ["else", "catch", "finally"]
+priv const AFTER_BLOCK_KEYWORDS: [str; 7] = ["else", "catch", "finally", "while", "in", "instanceof", "of"]
+
+pub fn line_breaks_before(document: DocumentProps, index: u64) -> u64 {
+    if index == 0 { return 0 }
+    let breaks = document.tokens[index].newlines_before
+    if breaks == 0 { return if must_break(document, index) { 1 } else { 0 } }
+    if can_join(document, index) { return 0 }
+    if document.is_role(index - 1, TokenRoleEnum.Open) || document.is_role(index, TokenRoleEnum.Close) { return 1 }
+    std.num.min(breaks, MAX_LINE_BREAKS)
+}
+
+priv fn must_break(document: DocumentProps, index: u64) -> bool {
+    if document.is_comment(index) || document.is(index, ";") { return false }
+    let before = document.nodes[index - 1]
+    let node = document.nodes[index]
+    if before.role == TokenRoleEnum.Open && expands_to_lines(before.bracket) { return !before.is_inline }
+    if node.role == TokenRoleEnum.Close { return expands_to_lines(node.bracket) && !node.is_inline }
+    if document.is_container_inline(index) { return false }
+    if document.is(index - 1, ",") { return node.container == BracketKindEnum.QmlEnum }
+    if !holds_statements(node.container) { return false }
+    if document.is(index - 1, ";") {
+        return node.container != BracketKindEnum.Switch || document.is_keyword(index, ["case", "default"])
+    }
+    let ends_block = before.role == TokenRoleEnum.Close && expands_to_lines(before.bracket)
+    ends_block && document.is_kind(index, TokenKindEnum.Word) && !document.is_any(index, AFTER_BLOCK_KEYWORDS)
+}
+
+priv fn can_join(document: DocumentProps, index: u64) -> bool {
+    if document.is_comment(index - 1) || document.is_comment(index) { return false }
+    let before = document.nodes[index - 1]
+    let node = document.nodes[index]
+    if node.role == TokenRoleEnum.Close { return document.is(index, "}") && node.partner == index - 1 }
+    if node.role == TokenRoleEnum.Open && document.is(index, "{") { return can_join_brace(document, index) }
+    before.role == TokenRoleEnum.Close && before.bracket == BracketKindEnum.Block
+        && holds_script(node.container) && document.is_keyword(index, JOINED_KEYWORDS)
+}
+
+priv fn can_join_brace(document: DocumentProps, index: u64) -> bool {
+    let before = document.nodes[index - 1]
+    let is_in_script = holds_script(document.nodes[index].container)
+    if document.is(index - 1, "=>") { return true }
+    if document.is(index - 1, ")") { return !is_in_script || before.bracket is .HeadGroup | .FunctionGroup }
+    if document.is_kind(index - 1, TokenKindEnum.Word) {
+        return !is_in_script || document.is_keyword(index - 1, BLOCK_KEYWORDS)
+    }
+    before.role == TokenRoleEnum.MemberColon && !is_in_script
+}
