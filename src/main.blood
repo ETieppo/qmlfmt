@@ -5,7 +5,7 @@ priv const EXIT_UNFORMATTED: u8 = 1
 priv const EXIT_FAILURE: u8 = 2
 priv const PERMISSION_BITS: u32 = 511
 priv const DEFAULT_PERMISSIONS: u32 = 420
-priv const HELP: str = "usage: qmlfmt [--check | --write] [--indent N] FILE.qml...\n       qmlfmt [--check] [--indent N] -\n\n  -           read from stdin and print to stdout\n  -c, --check   list unformatted files and exit 1\n  -w, --write   rewrite files in place\n  -i, --indent  spaces per level, overrides .qmlfmt.toml\n\nsettings come from the nearest .qmlfmt.toml in the folder of the file or above\n(stdin: the current folder); values below are the defaults:\n\n  indent_width = 4\n  column_limit = 80\n  max_inline_blocks = 1\n  max_blank_lines = 1\n  fold_long_lines = true\n  join_short_bodies = true\n"
+priv const HELP: str = "usage: qmlfmt [--check | --write] [--indent N] PATH...\n       qmlfmt [--check] [--indent N] -\n\n  PATH          .qml file, or folder to search recursively; other files are ignored\n  -             read from stdin and print to stdout\n  -c, --check   list unformatted files and exit 1\n  -w, --write   rewrite files in place\n  -i, --indent  spaces per level, overrides .qmlfmt.toml\n\nsettings come from the nearest .qmlfmt.toml in the folder of the file or above\n(stdin: the current folder); values below are the defaults:\n\n  indent_width = 4\n  column_limit = 80\n  max_inline_blocks = 1\n  max_blank_lines = 1\n  fold_long_lines = true\n  join_short_bodies = true\n"
 
 pub fn main() -> u8 {
     provide { std.sys.Host } { run(std.os.args()) }
@@ -37,9 +37,12 @@ pub fn run(args: Vec<str>) -> u8
             return EXIT_OK
         }
 
-        let status = EXIT_OK
+        let files = list_files(arguments.paths)
+        if files.filenames.is_empty() && files.failures.is_empty() { fail UsageErrorProps { message: "no .qml file was found" } }
+        let status = if files.failures.is_empty() { EXIT_OK } else { EXIT_FAILURE }
+        for failure in files.failures { std.sys.Stdio.eprintln(failure) }
 
-        for filename in arguments.filenames {
+        for filename in files.filenames {
             status = std.num.max(status, run_file(filename, arguments))
         }
         status
