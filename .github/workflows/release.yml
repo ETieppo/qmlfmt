@@ -1,0 +1,80 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_VERSION: "0.0.23"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, platform: linux-arm64 }
+          - { runner: macos-15, platform: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the package version
+        run: |
+          grep -qF "version: \"${GITHUB_REF_NAME#v}\"" package.blood
+
+      - name: Install Blood
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD_VERSION/tools/install/install.sh" -o "$RUNNER_TEMP/install_blood.sh"
+          sh "$RUNNER_TEMP/install_blood.sh" --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Check
+        run: blood check
+
+      - name: Test
+        run: blood test
+
+      - name: Build
+        env:
+          BLOOD_CPU: generic
+        run: blood build qmlfmt.main --release -o "$RUNNER_TEMP/qmlfmt"
+
+      - name: Try the binary
+        run: |
+          "$RUNNER_TEMP/qmlfmt" --check spec/Sky.qml
+          "$RUNNER_TEMP/qmlfmt" - < spec/Messy.qml | cmp - spec/Messy_formatted.qml
+
+      - name: Package
+        run: tar -czf "qmlfmt-${{ matrix.platform }}.tar.gz" -C "$RUNNER_TEMP" qmlfmt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qmlfmt-${{ matrix.platform }}
+          path: qmlfmt-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Write checksums
+        run: sha256sum qmlfmt-*.tar.gz | tee SHA256SUMS.txt
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" qmlfmt-*.tar.gz SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
