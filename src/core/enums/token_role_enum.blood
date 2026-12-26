@@ -1,0 +1,18 @@
+namespace qmlfmt
+
+@derive(Copy, Eq, Show)
+pub enum TokenRoleEnum {
+    Plain,
+    Access,
+    Separator,
+    PrefixOperator,
+    PostfixOperator,
+    BinaryOperator,
+    TernaryColon,
+    MemberColon,
+    CaseColon,
+    GenericOpen,
+    GenericClose,
+    Open,
+    Close,
+}

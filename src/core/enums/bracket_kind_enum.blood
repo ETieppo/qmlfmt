@@ -1,0 +1,16 @@
+namespace qmlfmt
+
+@derive(Copy, Eq, Show)
+pub enum BracketKindEnum {
+    Root,
+    QmlObject,
+    QmlEnum,
+    Block,
+    Switch,
+    ObjectLiteral,
+    Group,
+    HeadGroup,
+    FunctionGroup,
+    LoopTailGroup,
+    Index,
+}

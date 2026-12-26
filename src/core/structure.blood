@@ -1,0 +1,185 @@
+namespace qmlfmt
+
+priv const MAX_INLINE_WIDTH: u64 = 160
+priv const HEAD_KEYWORDS: [str; 6] = ["if", "for", "while", "switch", "with", "catch"]
+priv const BLOCK_KEYWORDS: [str; 5] = ["else", "do", "try", "finally", "catch"]
+priv const LITERAL_KEYWORDS: [str; 18] = [
+    "return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "instanceof", "yield", "await", "const", "let", "var", "import", "export", "default",
+]
+
+@derive(Copy)
+priv struct FrameProps {
+    kind: BracketKindEnum = BracketKindEnum.Root,
+    open: Option<u64> = Option.None,
+    ternary_depth: u64 = 0,
+    is_case_label: bool = false,
+    is_function_member: bool = false,
+    newlines_at_open: u64 = 0,
+    width_at_open: u64 = 0,
+}
+
+pub fn build_document(source: view [u8], move tokens: Vec<TokenProps>) -> DocumentProps {
+    let nodes = Vec.filled<NodeProps>(tokens.len(), NodeProps {})
+    let document = DocumentProps { source, tokens: move tokens, nodes: move nodes }
+    let parents: Vec<FrameProps> = []
+    let frame = FrameProps {}
+    let newlines: u64 = 0
+    let width: u64 = 0
+    for index in 0..document.tokens.len() {
+        let token = document.tokens[index]
+        newlines += token.newlines_before
+        width += token.end - token.start + 1
+        let is_punctuation = token.kind == TokenKindEnum.Punctuation
+        if is_punctuation && document.is_any(index, [")", "]", "}"]) {
+            let open = frame.open ?? 0
+            let kind = frame.kind
+            let is_empty = open + 1 == index
+            let is_short = newlines == frame.newlines_at_open && width - frame.width_at_open <= MAX_INLINE_WIDTH
+            frame = parents.pop() ?? FrameProps {}
+            let is_nested = frame.kind != BracketKindEnum.Root
+            document.nodes[open].partner = index
+            document.nodes[open].is_inline = is_empty || (is_short && is_nested)
+            document.nodes[index] = NodeProps {
+                role: TokenRoleEnum.Close, bracket: kind, container: frame.kind, container_open: frame.open,
+                partner: open, is_inline: document.nodes[open].is_inline,
+            }
+            if kind == BracketKindEnum.Block { frame.is_function_member = false }
+        } else {
+            document.nodes[index].container = frame.kind
+            document.nodes[index].container_open = frame.open
+            if is_punctuation && document.is_any(index, ["(", "[", "{"]) {
+                let kind = classify_bracket(document, index, frame)
+                document.nodes[index].role = TokenRoleEnum.Open
+                document.nodes[index].bracket = kind
+                parents.push(frame)
+                frame = FrameProps { kind, open: .Some(index), newlines_at_open: newlines, width_at_open: width }
+            } else if is_punctuation {
+                if !document.is_role(index, TokenRoleEnum.GenericClose) {
+                    document.nodes[index].role = classify_punctuation(document, index, mut frame)
+                }
+                if document.is_role(index, TokenRoleEnum.GenericOpen) {
+                    let close = generic_close(document, index) ?? index
+                    document.nodes[close].role = TokenRoleEnum.GenericClose
+                }
+            } else if token.kind == TokenKindEnum.Word {
+                if frame.kind == BracketKindEnum.Switch && document.is_keyword(index, ["case", "default"]) { frame.is_case_label = true }
+                if document.is_keyword(index, ["function"]) { frame.is_function_member = true }
+            }
+        }
+    }
+    document
+}
+
+priv fn classify_bracket(document: DocumentProps, index: u64, frame: FrameProps) -> BracketKindEnum {
+    if document.is(index, "[") { return .Index }
+    if document.is(index, "(") { return classify_group(document, index) }
+    let .Some(before) = previous_significant(document.tokens, index) else { return .Block }
+    if document.is_role(before, TokenRoleEnum.Close) && document.is(before, ")") {
+        let open = document.nodes[before].partner
+        let is_switch = if previous_significant(document.tokens, open) is .Some(head) { document.is_keyword(head, ["switch"]) } else { false }
+        return if is_switch { .Switch } else { .Block }
+    }
+    if document.is(before, "=>") { return .Block }
+    if document.is_role(before, TokenRoleEnum.GenericClose) { return .Block }
+    if document.is_kind(before, TokenKindEnum.Word) { return classify_brace_after_word(document, before, frame) }
+    if document.is_role(before, TokenRoleEnum.MemberColon) && frame.kind == BracketKindEnum.QmlObject {
+        return if looks_like_object(document, index) { .ObjectLiteral } else { .Block }
+    }
+    if holds_script(frame.kind) {
+        let follows_statement = document.is_any(before, [";", "{", "}"]) || !document.tokens[index].operand_expected
+        let follows_label = document.is_role(before, TokenRoleEnum.CaseColon) || document.is_role(before, TokenRoleEnum.MemberColon)
+        if follows_statement || follows_label { return .Block }
+    }
+    .ObjectLiteral
+}
+
+priv fn classify_group(document: DocumentProps, index: u64) -> BracketKindEnum {
+    let .Some(before) = previous_significant(document.tokens, index) else { return .Group }
+    if document.is_keyword(before, HEAD_KEYWORDS) { return if closes_do_loop(document, before) { .LoopTailGroup } else { .HeadGroup } }
+    if document.is_keyword(before, ["function"]) { return .FunctionGroup }
+    if previous_significant(document.tokens, before) is .Some(earlier) {
+        let is_generator = document.is(earlier, "*") && document.is_role(earlier, TokenRoleEnum.PostfixOperator)
+        if document.is_keyword(earlier, ["function"]) || is_generator { return .FunctionGroup }
+    }
+    .Group
+}
+
+priv fn closes_do_loop(document: DocumentProps, index: u64) -> bool {
+    if !document.is(index, "while") { return false }
+    let .Some(before) = previous_significant(document.tokens, index) else { return false }
+    if !document.is_role(before, TokenRoleEnum.Close) || !document.is(before, "}") { return false }
+    let .Some(head) = previous_significant(document.tokens, document.nodes[before].partner) else { return false }
+    document.is_keyword(head, ["do"])
+}
+
+priv fn classify_brace_after_word(document: DocumentProps, before: u64, frame: FrameProps) -> BracketKindEnum {
+    if document.is_keyword(before, BLOCK_KEYWORDS) { return .Block }
+    if frame.kind is .Root | .QmlObject {
+        if frame.is_function_member { return .Block }
+        if previous_significant(document.tokens, before) is .Some(earlier) {
+            if document.is_keyword(earlier, ["enum"]) { return .QmlEnum }
+        }
+        return .QmlObject
+    }
+    if document.is_keyword(before, LITERAL_KEYWORDS) { return .ObjectLiteral }
+    let first = document.source[document.tokens[before].start]
+    if !holds_script(frame.kind) && first >= 'A' && first <= 'Z' { return .QmlObject }
+    .Block
+}
+
+priv fn looks_like_object(document: DocumentProps, index: u64) -> bool {
+    let .Some(first) = next_significant(document.tokens, index + 1) else { return false }
+    if document.is_any(first, ["...", "["]) { return true }
+    let is_key = document.tokens[first].kind is .Word | .Text | .Number
+    if !is_key { return false }
+    let .Some(second) = next_significant(document.tokens, first + 1) else { return false }
+    document.is_any(second, [":", ","])
+}
+
+priv fn generic_close(document: DocumentProps, index: u64) -> Option<u64> {
+    let .Some(before) = previous_significant(document.tokens, index) else { return .None }
+    if !document.is(before, "list") { return .None }
+    let at = index + 1
+    while at < document.tokens.len() && (document.is_kind(at, TokenKindEnum.Word) || document.is(at, ".")) { at += 1 }
+    if at > index + 1 && at < document.tokens.len() && document.is(at, ">") { .Some(at) } else { .None }
+}
+
+priv fn classify_punctuation(document: DocumentProps, index: u64, mut frame: FrameProps) -> TokenRoleEnum {
+    let token = document.tokens[index]
+    if document.is_any(index, [".", "?."]) { return .Access }
+    if document.is(index, ",") { return .Separator }
+    if document.is(index, ";") {
+        frame.ternary_depth = 0
+        return .Separator
+    }
+    if document.is(index, "?") {
+        frame.ternary_depth += 1
+        return .BinaryOperator
+    }
+    if document.is(index, ":") { return classify_colon(mut frame) }
+    if document.is(index, "<") && generic_close(document, index).is_some() { return .GenericOpen }
+    if document.is_any(index, ["!", "~", "..."]) { return .PrefixOperator }
+    if document.is_any(index, ["+", "-"]) && token.operand_expected { return .PrefixOperator }
+    if document.is_any(index, ["++", "--"]) {
+        return if token.operand_expected || token.newlines_before > 0 { .PrefixOperator } else { .PostfixOperator }
+    }
+    if document.is(index, "*") {
+        if previous_significant(document.tokens, index) is .Some(before) {
+            if document.is_keyword(before, ["function", "yield"]) { return .PostfixOperator }
+        }
+        if token.operand_expected { return .PrefixOperator }
+    }
+    .BinaryOperator
+}
+
+priv fn classify_colon(mut frame: FrameProps) -> TokenRoleEnum {
+    if frame.ternary_depth > 0 {
+        frame.ternary_depth -= 1
+        return .TernaryColon
+    }
+    if frame.is_case_label {
+        frame.is_case_label = false
+        return .CaseColon
+    }
+    .MemberColon
+}

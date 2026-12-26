@@ -1,0 +1,57 @@
+namespace qmlfmt
+
+@derive(Copy)
+pub struct NodeProps {
+    role: TokenRoleEnum = TokenRoleEnum.Plain,
+    bracket: BracketKindEnum = BracketKindEnum.Root,
+    container: BracketKindEnum = BracketKindEnum.Root,
+    container_open: Option<u64> = Option.None,
+    partner: u64 = 0,
+    is_inline: bool = false,
+}
+
+pub struct DocumentProps {
+    source: view [u8],
+    tokens: Vec<TokenProps>,
+    nodes: Vec<NodeProps>,
+}
+
+pub fn DocumentProps.is(document: DocumentProps, index: u64, text: str) -> bool {
+    token_is(document.source, document.tokens[index], text)
+}
+
+pub fn DocumentProps.is_any(document: DocumentProps, index: u64, texts: [str]) -> bool {
+    token_is_any(document.source, document.tokens[index], texts)
+}
+
+pub fn DocumentProps.is_keyword(document: DocumentProps, index: u64, keywords: [str]) -> bool {
+    is_keyword(document.source, document.tokens, index, keywords)
+}
+
+pub fn DocumentProps.is_kind(document: DocumentProps, index: u64, kind: TokenKindEnum) -> bool {
+    document.tokens[index].kind == kind
+}
+
+pub fn DocumentProps.is_role(document: DocumentProps, index: u64, role: TokenRoleEnum) -> bool {
+    document.nodes[index].role == role
+}
+
+pub fn DocumentProps.is_comment(document: DocumentProps, index: u64) -> bool {
+    is_comment(document.tokens[index])
+}
+
+pub fn DocumentProps.is_container_inline(document: DocumentProps, index: u64) -> bool {
+    if document.nodes[index].container_open is .Some(open) { document.nodes[open].is_inline } else { false }
+}
+
+pub fn holds_statements(kind: BracketKindEnum) -> bool {
+    kind is .Root | .QmlObject | .Block | .Switch
+}
+
+pub fn holds_script(kind: BracketKindEnum) -> bool {
+    kind is .Block | .Switch
+}
+
+pub fn expands_to_lines(kind: BracketKindEnum) -> bool {
+    kind is .QmlObject | .QmlEnum | .Block | .Switch
+}
