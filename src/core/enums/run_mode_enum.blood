@@ -1,0 +1,8 @@
+namespace qmlfmt
+
+@derive(Copy, Eq, Show)
+pub enum RunModeEnum {
+    Print,
+    Check,
+    Write,
+}

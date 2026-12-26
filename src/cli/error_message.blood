@@ -1,0 +1,20 @@
+namespace qmlfmt
+
+pub fn describe_error(filename: str, source: [u8], error: FormatErrorEnum) -> str {
+    let (at, reason): (u64, str) = match error {
+        .Unterminated { at } => (at, "unterminated string, template, regex or comment"),
+        .UnbalancedBracket { at } => (at, "unbalanced bracket"),
+        .ContentChanged { at } => (at, "formatting would change the code, nothing was written"),
+    }
+    let line: u64 = 1
+    let column: u64 = 1
+    for byte in source[0..std.num.min(at, source.len())] {
+        if byte == '\n' {
+            line += 1
+            column = 1
+        } else {
+            column += 1
+        }
+    }
+    "$filename:$line:$column: $reason"
+}

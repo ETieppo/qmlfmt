@@ -1,0 +1,52 @@
+namespace qmlfmt
+
+pub const STDIN_NAME: str = "-"
+priv const MAX_INDENT_WIDTH: u64 = 16
+
+pub struct ArgumentsProps {
+    mode: RunModeEnum = RunModeEnum.Print,
+    settings: FormatSettingsProps = FormatSettingsProps {},
+    shows_help: bool = false,
+    filenames: Vec<str> = [],
+}
+
+@derive(Show)
+pub struct UsageErrorProps {
+    message: str,
+}
+
+pub fn parse_arguments(args: Vec<str>) -> ArgumentsProps fails { UsageErrorProps } {
+    if args.is_empty() { fail UsageErrorProps { message: "no args was passed" } }
+    let arguments = ArgumentsProps {}
+    let index: u64 = 0
+    while index < args.len() {
+        let arg: view str = args[index]
+        if arg == "--help" || arg == "-h" {
+            arguments.shows_help = true
+        } else if arg == "--check" || arg == "-c" {
+            arguments.mode = RunModeEnum.Check
+        } else if arg == "--write" || arg == "-w" {
+            arguments.mode = RunModeEnum.Write
+        } else if arg == "--indent" || arg == "-i" {
+            index += 1
+            if index >= args.len() { fail UsageErrorProps { message: "--indent needs a number" } }
+            arguments.settings.indent_width = parse_indent_width(args[index])?
+        } else if arg == STDIN_NAME || arg.ends_with(".qml") {
+            arguments.filenames.push(arg.to_owned())
+        } else {
+            fail UsageErrorProps { message: "unknown argument or not a .qml file: $arg" }
+        }
+        index += 1
+    }
+    if arguments.filenames.is_empty() && !arguments.shows_help { fail UsageErrorProps { message: "no .qml file was passed" } }
+    if arguments.mode == RunModeEnum.Write && arguments.filenames.contains(STDIN_NAME) {
+        fail UsageErrorProps { message: "--write cannot be used with stdin" }
+    }
+    arguments
+}
+
+priv fn parse_indent_width(text: str) -> u64 fails { UsageErrorProps } {
+    let width = std.num.parse_u64(text) ?? (MAX_INDENT_WIDTH + 1)
+    if width > MAX_INDENT_WIDTH { fail UsageErrorProps { message: "--indent needs a number from 0 to $MAX_INDENT_WIDTH" } }
+    width
+}
