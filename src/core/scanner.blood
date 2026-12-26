@@ -1,0 +1,104 @@
+namespace qmlfmt
+
+priv const PUNCTUATIONS: [str; 35] = [
+    ">>>=", "...", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
+    "=>", "==", "!=", "<=", ">=", "&&", "||", "??", "?.", "++", "--",
+    "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "**", "/", "?",
+]
+
+pub fn byte_at(source: [u8], at: u64) -> u8 {
+    if at < source.len() { source[at] } else { 0 }
+}
+
+pub fn has_text_at(source: [u8], at: u64, text: str) -> bool {
+    at + text.len() <= source.len() && std.bytes.eq(source[at..at + text.len()], text)
+}
+
+pub fn is_blank(byte: u8) -> bool {
+    byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' || byte == 11 || byte == 12
+}
+
+pub fn is_digit(byte: u8) -> bool {
+    byte >= '0' && byte <= '9'
+}
+
+pub fn is_word_byte(byte: u8) -> bool {
+    (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || is_digit(byte)
+        || byte == '_' || byte == '$' || byte == '#' || byte == '@' || byte == '\\' || byte >= 128
+}
+
+pub fn scan_word(source: [u8], start: u64) -> u64 {
+    let at = start
+    while at < source.len() && is_word_byte(source[at]) {
+        if has_text_at(source, at, "\\u{") {
+            while at < source.len() && source[at] != '}' { at += 1 }
+            if at < source.len() { at += 1 }
+        } else {
+            at += 1
+        }
+    }
+    at
+}
+
+pub fn scan_number(source: [u8], start: u64) -> u64 {
+    let second = byte_at(source, start + 1)
+    let has_radix = source[start] == '0' && (second == 'x' || second == 'X' || second == 'b' || second == 'B' || second == 'o' || second == 'O')
+    let at = start
+    while at < source.len() {
+        let byte = source[at]
+        let after_exponent = !has_radix && at > start && (source[at - 1] == 'e' || source[at - 1] == 'E')
+        let is_part = is_word_byte(byte) || byte == '.' || (after_exponent && (byte == '+' || byte == '-'))
+        if !is_part { break }
+        at += 1
+    }
+    at
+}
+
+pub fn scan_quoted(source: [u8], start: u64) -> u64 fails { FormatErrorEnum } {
+    let quote = source[start]
+    let at = start + 1
+    while at < source.len() {
+        if source[at] == quote { return at + 1 }
+        at += if source[at] == '\\' { 2 } else { 1 }
+    }
+    fail FormatErrorEnum.Unterminated { at: start }
+}
+
+pub fn scan_regex(source: [u8], start: u64) -> u64 fails { FormatErrorEnum } {
+    let at = start + 1
+    let in_class = false
+    while at < source.len() && source[at] != '\n' {
+        let byte = source[at]
+        if byte == '/' && !in_class { return scan_word(source, at + 1) }
+        if byte == '[' { in_class = true }
+        if byte == ']' { in_class = false }
+        at += if byte == '\\' { 2 } else { 1 }
+    }
+    fail FormatErrorEnum.Unterminated { at: start }
+}
+
+pub fn scan_line_comment(source: [u8], start: u64) -> u64 {
+    let at = start
+    while at < source.len() && source[at] != '\n' { at += 1 }
+    while at > start && is_blank(source[at - 1]) { at -= 1 }
+    at
+}
+
+pub fn scan_block_comment(source: [u8], start: u64) -> u64 fails { FormatErrorEnum } {
+    let at = start + 2
+    while at < source.len() {
+        if has_text_at(source, at, "*/") { return at + 2 }
+        at += 1
+    }
+    fail FormatErrorEnum.Unterminated { at: start }
+}
+
+pub fn scan_punctuation(source: [u8], start: u64) -> u64 {
+    for text in PUNCTUATIONS {
+        if has_text_at(source, start, text) {
+            if text == "?." && is_digit(byte_at(source, start + 2)) { return start + 1 }
+            return start + text.len()
+        }
+    }
+    start + 1
+}

@@ -1,0 +1,14 @@
+namespace qmlfmt
+
+@derive(Copy, Eq, Show)
+pub enum TokenKindEnum {
+    ByteOrderMark,
+    Word,
+    Number,
+    Text,
+    Template,
+    Regex,
+    LineComment,
+    BlockComment,
+    Punctuation,
+}
