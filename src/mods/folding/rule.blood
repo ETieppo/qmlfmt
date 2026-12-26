@@ -190,10 +190,6 @@ priv fn loosest_operators(document: DocumentProps, line: LineProps) -> Vec<u64> 
     operators
 }
 
-priv fn is_ternary_operator(document: DocumentProps, index: u64) -> bool {
-    document.is_role(index, TokenRoleEnum.TernaryColon) || (document.is_role(index, TokenRoleEnum.BinaryOperator) && document.is(index, "?"))
-}
-
 priv fn is_chained_call(document: DocumentProps, index: u64) -> bool {
     document.is_role(index, TokenRoleEnum.Access) && document.is(index - 1, ")")
         && index + 2 < document.tokens.len() && document.is(index + 2, "(")

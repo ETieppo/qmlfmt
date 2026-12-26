@@ -15,6 +15,7 @@ priv struct IndentFrameProps {
     content: u64 = 0,
     extra: u64 = 0,
     if_levels: Vec<u64> = [],
+    ternaries: Vec<TernaryProps> = [],
 }
 
 pub struct IndentationProps {
@@ -40,6 +41,7 @@ pub fn IndentationProps.advance(mut state: IndentationProps, document: DocumentP
     }
     let level = if holds_statements(node.container) { state.enter_token(document, index) } else { value_level(state, document, index) }
     if starts_line { state.line_base = level }
+    track_ternary(mut state.frame.ternaries, document, index, starts_line)
     if node.role == TokenRoleEnum.Open {
         let opened = IndentFrameProps { base: state.line_base, content: state.line_base + 1 }
         state.parents.push(std.mem.replace(mut state.frame, move opened))
@@ -59,11 +61,12 @@ priv fn IndentationProps.enter_token(mut state: IndentationProps, document: Docu
         .Nested => { if state.has_break { state.frame.extra += 1 } },
         .Continuation => {},
     }
+    if position != StatementPositionEnum.Continuation { state.frame.ternaries.clear() }
     if position != StatementPositionEnum.Continuation && document.is_keyword(index, ["if"]) {
         state.frame.if_levels.push(state.frame.extra)
     }
     if is_case_label(document, index) { return state.frame.base }
-    let continuation: u64 = if position == StatementPositionEnum.Continuation { 1 } else { 0 }
+    let continuation = if position == StatementPositionEnum.Continuation { 1 + ternary_depth(state.frame.ternaries, document, index) } else { 0 }
     state.frame.content + state.frame.extra + continuation
 }
 
@@ -76,7 +79,8 @@ priv fn comment_level(state: IndentationProps, document: DocumentProps, index: u
     match statement_position(document, next, true) {
         .Start => state.frame.content,
         .Else => state.frame.content + (if if_levels.is_empty() { 0 } else { if_levels[if_levels.len() - 1] }),
-        .Nested | .Continuation => state.frame.content + state.frame.extra + 1,
+        .Nested => state.frame.content + state.frame.extra + 1,
+        .Continuation => state.frame.content + state.frame.extra + 1 + ternary_depth(state.frame.ternaries, document, next),
     }
 }
 
@@ -85,7 +89,7 @@ priv fn value_level(state: IndentationProps, document: DocumentProps, index: u64
     let is_folded = if document.nodes[index].container_open is .Some(open) { document.tokens[open + 1].newlines_before > 0 } else { false }
     let .Some(before) = previous_significant(document.tokens, index) else { return state.frame.content }
     let continues_value = (is_keyed || is_folded) && !document.is_any(before, [",", ";"]) && !document.is_role(before, TokenRoleEnum.Open)
-    state.frame.content + (if continues_value { 1 } else { 0 })
+    state.frame.content + (if continues_value { 1 } else { 0 }) + ternary_depth(state.frame.ternaries, document, index)
 }
 
 priv fn is_case_label(document: DocumentProps, index: u64) -> bool {

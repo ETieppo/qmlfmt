@@ -64,3 +64,7 @@ pub fn starts_unbraced_body(document: DocumentProps, index: u64) -> bool {
     let before = document.nodes[index - 1]
     before.role == TokenRoleEnum.Close && before.bracket == BracketKindEnum.HeadGroup
 }
+
+pub fn is_ternary_operator(document: DocumentProps, index: u64) -> bool {
+    document.is_role(index, TokenRoleEnum.TernaryColon) || (document.is_role(index, TokenRoleEnum.BinaryOperator) && document.is(index, "?"))
+}
