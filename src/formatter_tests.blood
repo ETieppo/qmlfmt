@@ -40,7 +40,7 @@ test "braces join their header" {
 }
 
 test "unbraced bodies" {
-    assert body("for(a of b)\nif(c)\nd()\nelse\ne()\nf()")? == "for (a of b)\n    if (c)\n        d()\n    else\n        e()\nf()"
+    assert body("for(a of b)\nif(c)\nd()\nelse\ne()\nf()")? == "for (a of b)\n    if (c) d()\n    else e()\nf()"
     assert body("do{a()}while(b)\nc()")? == "do { a() } while (b)\nc()"
 }
 
@@ -55,11 +55,11 @@ test "switch" {
 }
 
 test "inline objects stay inline unless too long or at the root" {
-    let inline = "Item {\n    Behavior on x { NumberAnimation { duration: 1; loops: 2 } }\n}\n"
+    let inline = "Item {\n    Behavior on x {\n        NumberAnimation { duration: 1; loops: 2 }\n    }\n}\n"
     assert format_text(inline)? == inline
     assert format_text("Item{width:1;height:2}")? == "Item {\n    width: 1;\n    height: 2\n}\n"
     let long = std.text.join(Vec.filled<str>(40, "aaaa"), "+")
-    assert format_text("Item {\nText { x: $long }\n}")?.contains("    Text {\n        x: aaaa + aaaa")
+    assert format_text("Item {\nText { x: $long }\n}")?.contains("    Text {\n        x: aaaa\n            + aaaa")
 }
 
 test "blank lines" {

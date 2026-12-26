@@ -11,7 +11,9 @@ Singleton {
     readonly property real lat: -23.5
     readonly property real lng: -46.6
     readonly property date now: clock.date
-    readonly property real progress: (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400
+    readonly property real progress: (
+        now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()
+    ) / 86400
     readonly property var sun: times(now)
     readonly property real sunrise: sun[0]
     readonly property real sunset: sun[1]
@@ -85,22 +87,21 @@ Singleton {
     function screenAt(p) {
         const start = frac(dimming[0][0]);
         if (span(start, p) > span(start, bedtime))
-            return span(bedtime, p) < span(bedtime, dawn[0]) ? dimming[dimming.length - 1][1] : 1;
+            return span(bedtime, p) < span(bedtime, dawn[0])
+                ? dimming[dimming.length - 1][1]
+                : 1;
         for (let i = 1; i < dimming.length; i++) {
             const [ta, va] = dimming[i - 1], [tb, vb] = dimming[i];
             const a = frac(ta), len = span(a, frac(tb));
-            if (span(a, p) <= len)
-                return va + (vb - va) * span(a, p) / len;
+            if (span(a, p) <= len) return va + (vb - va) * span(a, p) / len;
         }
         return 1;
     }
 
     function nightAt(p) {
         const d = dimMin / 1440, w = wakeMin / 1440;
-        if (span(bedtime, p) < d)
-            return span(bedtime, p) / d;
-        if (span(dawn[0], p) < w)
-            return 1 - span(dawn[0], p) / w;
+        if (span(bedtime, p) < d) return span(bedtime, p) / d;
+        if (span(dawn[0], p) < w) return 1 - span(dawn[0], p) / w;
         return span(bedtime, p) < span(bedtime, dawn[0]) ? 1 : 0;
     }
 
@@ -110,11 +111,20 @@ Singleton {
         onFileChanged: reload()
         onLoaded: {
             const t = k => {
-                const m = text().match(new RegExp(`^${k}=\\s*(\\d+):(\\d+)(?:\\s*-\\s*(\\d+):(\\d+))?`, "m"));
-                if (!m)
-                    return null;
+                const m = text().match(
+                    new RegExp(
+                        `^${k}=\\s*(\\d+):(\\d+)(?:\\s*-\\s*(\\d+):(\\d+))?`,
+                        "m"
+                    )
+                );
+                if (!m) return null;
                 const a = (Number(m[1]) * 60 + Number(m[2])) / 1440;
-                return [a, m[3] !== undefined ? (Number(m[3]) * 60 + Number(m[4])) / 1440 : a];
+                return [
+                    a,
+                    m[3] !== undefined
+                        ? (Number(m[3]) * 60 + Number(m[4])) / 1440
+                        : a
+                ];
             };
             root.dawn = t("dawn-time") ?? root.dawn;
         }
@@ -131,7 +141,12 @@ Singleton {
             if (p <= b) {
                 const t = b > a ? (p - a) / (b - a) : 0;
                 const x = Qt.color(ca), y = Qt.color(cb);
-                return Qt.rgba(x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t, x.b + (y.b - x.b) * t, 1);
+                return Qt.rgba(
+                    x.r + (y.r - x.r) * t,
+                    x.g + (y.g - x.g) * t,
+                    x.b + (y.b - x.b) * t,
+                    1
+                );
             }
         }
         return Qt.color(stops[stops.length - 1][1]);
@@ -139,13 +154,33 @@ Singleton {
 
     function times(d) {
         const rad = Math.PI / 180;
-        const day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+        const day = Math.floor(
+            (d - new Date(d.getFullYear(), 0, 0)) / 86400000
+        );
         const g = 2 * Math.PI / 365 * (day - 1);
-        const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-        const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-        const ha = Math.acos(Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl)) - Math.tan(lat * rad) * Math.tan(decl)) / rad;
+        const eqt = 229.18 * (
+            0.000075
+                + 0.001868 * Math.cos(g)
+                - 0.032077 * Math.sin(g)
+                - 0.014615 * Math.cos(2 * g)
+                - 0.040849 * Math.sin(2 * g)
+        );
+        const decl = 0.006918
+            - 0.399912 * Math.cos(g)
+            + 0.070257 * Math.sin(g)
+            - 0.006758 * Math.cos(2 * g)
+            + 0.000907 * Math.sin(2 * g)
+            - 0.002697 * Math.cos(3 * g)
+            + 0.00148 * Math.sin(3 * g);
+        const ha = Math.acos(
+            Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl))
+                - Math.tan(lat * rad) * Math.tan(decl)
+        ) / rad;
         const tz = -d.getTimezoneOffset();
-        return [(720 - 4 * (lng + ha) - eqt + tz) / 1440, (720 - 4 * (lng - ha) - eqt + tz) / 1440];
+        return [
+            (720 - 4 * (lng + ha) - eqt + tz) / 1440,
+            (720 - 4 * (lng - ha) - eqt + tz) / 1440
+        ];
     }
 
     SystemClock {
