@@ -1,11 +1,10 @@
 namespace qmlfmt
 
 pub const STDIN_NAME: str = "-"
-priv const MAX_INDENT_WIDTH: u64 = 16
 
 pub struct ArgumentsProps {
     mode: RunModeEnum = RunModeEnum.Print,
-    settings: FormatSettingsProps = FormatSettingsProps {},
+    indent_width: Option<u64> = Option.None,
     shows_help: bool = false,
     filenames: Vec<str> = [],
 }
@@ -30,7 +29,7 @@ pub fn parse_arguments(args: Vec<str>) -> ArgumentsProps fails { UsageErrorProps
         } else if arg == "--indent" || arg == "-i" {
             index += 1
             if index >= args.len() { fail UsageErrorProps { message: "--indent needs a number" } }
-            arguments.settings.indent_width = parse_indent_width(args[index])?
+            arguments.indent_width = .Some(parse_indent_width(args[index])?)
         } else if arg == STDIN_NAME || arg.ends_with(".qml") {
             arguments.filenames.push(arg.to_owned())
         } else {

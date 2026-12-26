@@ -1,16 +1,15 @@
 namespace qmlfmt
 
-priv const MAX_LINE_BREAKS: u64 = 2
 priv const JOINED_KEYWORDS: [str; 3] = ["else", "catch", "finally"]
 priv const AFTER_BLOCK_KEYWORDS: [str; 7] = ["else", "catch", "finally", "while", "in", "instanceof", "of"]
 
-pub fn line_breaks_before(document: DocumentProps, index: u64) -> u64 {
+pub fn line_breaks_before(document: DocumentProps, index: u64, max_blank_lines: u64) -> u64 {
     if index == 0 { return 0 }
     let breaks = document.tokens[index].newlines_before
     if breaks == 0 { return if must_break(document, index) { 1 } else { 0 } }
     if can_join(document, index) { return 0 }
     if document.is_role(index - 1, TokenRoleEnum.Open) || document.is_role(index, TokenRoleEnum.Close) { return 1 }
-    std.num.min(breaks, MAX_LINE_BREAKS)
+    std.num.min(breaks, max_blank_lines + 1)
 }
 
 priv fn must_break(document: DocumentProps, index: u64) -> bool {

@@ -1,22 +1,33 @@
 namespace qmlfmt
 
+pub const MAX_INDENT_WIDTH: u64 = 16
+
 @derive(Copy)
 pub struct FormatSettingsProps {
     indent_width: u64 = 4,
     column_limit: u64 = 80,
+    max_inline_blocks: u64 = 1,
+    max_blank_lines: u64 = 1,
+    fold_long_lines: bool = true,
+    join_short_bodies: bool = true,
 }
 
 pub fn format_source(source: [u8], settings: FormatSettingsProps) -> Vec<u8> fails { FormatErrorEnum } {
     let tokens = lex(source)?
-    let document = build_document(source, tokens.clone())
+    let document = build_document(source, tokens.clone(), settings.max_inline_blocks)
     let placements = place_tokens(document, settings)
-    while join_short_bodies(mut document, mut placements, settings.column_limit) || fold_long_lines(mut document, placements, settings.column_limit) {
-        document = build_document(source, document.tokens.clone())
+    while adjust_line_breaks(mut document, mut placements, settings) {
+        document = build_document(source, document.tokens.clone(), settings.max_inline_blocks)
         placements = place_tokens(document, settings)
     }
     let output = render(document, placements)
     ensure_same_content(source, tokens, output)?
     output.into_vec()
+}
+
+priv fn adjust_line_breaks(mut document: DocumentProps, mut placements: Vec<PlacementProps>, settings: FormatSettingsProps) -> bool {
+    if settings.join_short_bodies && join_short_bodies(mut document, mut placements, settings.column_limit) { return true }
+    settings.fold_long_lines && fold_long_lines(mut document, placements, settings.column_limit)
 }
 
 priv fn line_ending(source: [u8]) -> str {
@@ -32,7 +43,7 @@ priv fn place_tokens(document: DocumentProps, settings: FormatSettingsProps) -> 
     let placements: Vec<PlacementProps> = []
     let indentation = IndentationProps {}
     for index in 0..document.tokens.len() {
-        let breaks = line_breaks_before(document, index)
+        let breaks = line_breaks_before(document, index, settings.max_blank_lines)
         let level = indentation.advance(document, index, breaks > 0)
         let indent = if breaks > 0 { level * settings.indent_width } else { 0 }
         placements.push(PlacementProps { breaks, indent, has_space: breaks == 0 && has_space_before(document, index) })

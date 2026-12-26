@@ -14,12 +14,12 @@ priv struct FrameProps {
     ternary_depth: u64 = 0,
     is_case_label: bool = false,
     is_function_member: bool = false,
-    has_inner_block: bool = false,
+    inner_block_depth: u64 = 0,
     newlines_at_open: u64 = 0,
     width_at_open: u64 = 0,
 }
 
-pub fn build_document(source: view [u8], move tokens: Vec<TokenProps>) -> DocumentProps {
+pub fn build_document(source: view [u8], move tokens: Vec<TokenProps>, max_inline_blocks: u64) -> DocumentProps {
     let nodes = Vec.filled<NodeProps>(tokens.len(), NodeProps {})
     let document = DocumentProps { source, tokens: move tokens, nodes: move nodes }
     let parents: Vec<FrameProps> = []
@@ -37,13 +37,13 @@ pub fn build_document(source: view [u8], move tokens: Vec<TokenProps>) -> Docume
             let is_empty = open + 1 == index
             let is_short = newlines == frame.newlines_at_open && width - frame.width_at_open <= MAX_INLINE_WIDTH
             let is_block = expands_to_lines(kind)
-            let has_nested_block = is_block && frame.has_inner_block
-            let holds_block = frame.has_inner_block || (is_block && !is_empty)
+            let block_depth = frame.inner_block_depth + (if is_block && !is_empty { 1 } else { 0 })
+            let is_too_deep = is_block && block_depth > max_inline_blocks
             frame = parents.pop() ?? FrameProps {}
-            if holds_block { frame.has_inner_block = true }
+            frame.inner_block_depth = std.num.max(frame.inner_block_depth, block_depth)
             let is_nested = frame.kind != BracketKindEnum.Root
             document.nodes[open].partner = index
-            document.nodes[open].is_inline = is_empty || (is_short && is_nested && !has_nested_block)
+            document.nodes[open].is_inline = is_empty || (is_short && is_nested && !is_too_deep)
             document.nodes[index] = NodeProps {
                 role: TokenRoleEnum.Close, bracket: kind, container: frame.kind, container_open: frame.open,
                 partner: open, is_inline: document.nodes[open].is_inline,

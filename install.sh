@@ -71,7 +71,7 @@ build_from_source() {
   download "$source_url" "$TEMP_DIR/source.tar.gz" || die "could not download $source_url"
   tar -xzf "$TEMP_DIR/source.tar.gz" -C "$TEMP_DIR/source" --strip-components 1
   say "Building from source"
-  (cd "$TEMP_DIR/source" && blood build qmlfmt.main --release -o "$TEMP_DIR/qmlfmt" >/dev/null) || die "the build failed"
+  (cd "$TEMP_DIR/source" && blood pkg fetch >/dev/null && blood build qmlfmt.main --release -o "$TEMP_DIR/qmlfmt" >/dev/null) || die "the build failed"
   "$TEMP_DIR/qmlfmt" --help >/dev/null 2>&1 || die "the built qmlfmt does not run on this machine"
 }
 
