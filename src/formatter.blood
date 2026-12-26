@@ -1,0 +1,42 @@
+namespace qmlfmt
+
+@derive(Copy)
+pub struct FormatSettingsProps {
+    indent_width: u64 = 4,
+}
+
+pub fn format_source(source: [u8], settings: FormatSettingsProps) -> Vec<u8> fails { FormatErrorEnum } {
+    let tokens = lex(source)?
+    let document = build_document(source, move tokens)
+    let output = render(document, settings)
+    ensure_same_content(source, document.tokens, output)?
+    output.into_vec()
+}
+
+priv fn line_ending(source: [u8]) -> str {
+    let first = std.bytes.find_byte(source, 0, source.len(), '\n')
+    if first > 0 && first < source.len() && source[first - 1] == '\r' { "\r\n" } else { "\n" }
+}
+
+priv fn push_repeated(mut output: std.bytes.Bytes, text: str, count: u64) {
+    for _ in 0..count { output.push_str(text) }
+}
+
+priv fn render(document: DocumentProps, settings: FormatSettingsProps) -> std.bytes.Bytes {
+    let output = std.bytes.Bytes.new()
+    let indentation = IndentationProps {}
+    let ending = line_ending(document.source)
+    for index in 0..document.tokens.len() {
+        let breaks = line_breaks_before(document, index)
+        let level = indentation.advance(document, index, breaks > 0)
+        if breaks > 0 {
+            push_repeated(mut output, ending, breaks)
+            push_repeated(mut output, " ", level * settings.indent_width)
+        } else if has_space_before(document, index) {
+            output.push_byte(' ')
+        }
+        output.push_bytes(token_text(document.source, document.tokens[index]))
+    }
+    if !output.is_empty() { output.push_str(ending) }
+    output
+}

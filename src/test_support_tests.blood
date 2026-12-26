@@ -1,0 +1,40 @@
+namespace qmlfmt
+
+pub fn without_blanks(source: [u8]) -> Vec<u8> {
+    let kept: Vec<u8> = []
+    for byte in source {
+        if !is_blank(byte) { kept.push(byte) }
+    }
+    kept
+}
+
+pub fn format_text(source: str) -> str fails { FormatErrorEnum, std.Malformed } {
+    let formatted = format_source(source, FormatSettingsProps {})?
+    formatted.to_str()?
+}
+
+pub fn is_preserved(source: [u8]) -> bool {
+    let formatted = try { format_source(source, FormatSettingsProps {})? } catch { error => return !(error is .ContentChanged { .. }) }
+    let again = try { format_source(formatted, FormatSettingsProps {})? } catch { _ => return false }
+    std.bytes.eq(without_blanks(source), without_blanks(formatted)) && std.bytes.eq(formatted, again)
+}
+
+pub fn shuffle_layout(source: [u8], tokens: [TokenProps], seed: u64) -> Vec<u8> {
+    let shuffled = std.bytes.Bytes.new()
+    let state = seed + 1
+    for index in 0..tokens.len() {
+        let token = tokens[index]
+        state = (state * 48271) % 2147483647
+        let had_blank = index > 0 && tokens[index - 1].end != token.start
+        if token.newlines_before > 0 {
+            for _ in 0..std.num.min(token.newlines_before, 2) { shuffled.push_str("\n") }
+            if token.newlines_before > 1 && state % 3 == 0 { shuffled.push_str("  \n\t\n") }
+        }
+        if had_blank {
+            let count = if token.newlines_before > 0 { state % 9 } else { state % 4 + 1 }
+            for _ in 0..count { shuffled.push_str(if state % 2 == 0 { " " } else { "\t" }) }
+        }
+        shuffled.push_bytes(token_text(source, token))
+    }
+    shuffled.into_vec()
+}
