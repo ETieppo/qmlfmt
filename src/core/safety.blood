@@ -1,5 +1,6 @@
 namespace qmlfmt
 
+priv const STATEMENT_HEADS: [str; 4] = ["if", "for", "while", "with"]
 priv const NEWLINE_SENSITIVE_WORDS: [str; 6] = ["return", "break", "continue", "throw", "yield", "async"]
 
 pub fn ensure_same_content(source: [u8], source_tokens: [TokenProps], output: [u8]) fails { FormatErrorEnum } {
@@ -21,11 +22,32 @@ priv fn keeps_line_semantics(source: [u8], tokens: [TokenProps], index: u64, new
     let had_newline = tokens[index].newlines_before > 0
     let has_newline = newlines_after > 0
     if had_newline == has_newline { return true }
-    if had_newline { return token_is_any(source, tokens[index], ["{", "}", "else", "catch", "finally"]) }
+    if had_newline {
+        return token_is_any(source, tokens[index], ["{", "}", "else", "catch", "finally"]) || follows_statement_head(source, tokens, index)
+    }
     if token_is(source, tokens[index], "}") { return true }
     allows_line_break(source, tokens, index)
 }
 
 pub fn allows_line_break(source: [u8], tokens: [TokenProps], index: u64) -> bool {
     !is_keyword(source, tokens, index - 1, NEWLINE_SENSITIVE_WORDS) && !token_is_any(source, tokens[index], ["++", "--", "=>"])
+}
+
+priv fn follows_statement_head(source: [u8], tokens: [TokenProps], index: u64) -> bool {
+    if is_keyword(source, tokens, index - 1, ["else", "do"]) { return true }
+    if !token_is(source, tokens[index - 1], ")") { return false }
+    let depth: u64 = 0
+    let at = index
+    while at > 0 {
+        at -= 1
+        if token_is(source, tokens[at], ")") { depth += 1 }
+        if token_is(source, tokens[at], "(") {
+            depth -= 1
+            if depth == 0 {
+                let .Some(head) = previous_significant(tokens, at) else { return false }
+                return is_keyword(source, tokens, head, STATEMENT_HEADS)
+            }
+        }
+    }
+    false
 }

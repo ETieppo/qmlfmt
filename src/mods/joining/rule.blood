@@ -1,0 +1,33 @@
+namespace qmlfmt
+
+priv const NESTED_STATEMENTS: [str; 7] = ["if", "for", "while", "do", "switch", "try", "with"]
+
+pub fn join_short_bodies(mut document: DocumentProps, mut placements: Vec<PlacementProps>, column_limit: u64) -> bool {
+    let has_joined = false
+    let line_start: u64 = 0
+    for index in 1..placements.len() {
+        if placements[index].breaks == 0 { continue }
+        if starts_simple_body(document, index) && has_whole_head(document, line_start, index) {
+            let end = line_end(placements, index)
+            let is_whole_body = end == placements.len() || placements[end].indent <= placements[line_start].indent
+            let separate = placements[index]
+            placements[index] = PlacementProps { has_space: true }
+            if is_whole_body && !exceeds_limit(document, placements, line_start, end, column_limit) {
+                document.tokens[index].newlines_before = 0
+                has_joined = true
+                continue
+            }
+            placements[index] = separate
+        }
+        line_start = index
+    }
+    has_joined
+}
+
+priv fn starts_simple_body(document: DocumentProps, index: u64) -> bool {
+    starts_unbraced_body(document, index) && !document.is_keyword(index, NESTED_STATEMENTS)
+}
+
+priv fn has_whole_head(document: DocumentProps, line_start: u64, index: u64) -> bool {
+    document.nodes[index - 1].role != TokenRoleEnum.Close || document.nodes[index - 1].partner > line_start
+}

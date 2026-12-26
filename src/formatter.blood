@@ -10,7 +10,7 @@ pub fn format_source(source: [u8], settings: FormatSettingsProps) -> Vec<u8> fai
     let tokens = lex(source)?
     let document = build_document(source, tokens.clone())
     let placements = place_tokens(document, settings)
-    while fold_long_lines(mut document, placements, settings.column_limit) {
+    while join_short_bodies(mut document, mut placements, settings.column_limit) || fold_long_lines(mut document, placements, settings.column_limit) {
         document = build_document(source, document.tokens.clone())
         placements = place_tokens(document, settings)
     }

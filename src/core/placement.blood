@@ -6,3 +6,9 @@ pub struct PlacementProps {
     indent: u64 = 0,
     has_space: bool = false,
 }
+
+pub fn line_end(placements: [PlacementProps], start: u64) -> u64 {
+    let end = start + 1
+    while end < placements.len() && placements[end].breaks == 0 { end += 1 }
+    end
+}

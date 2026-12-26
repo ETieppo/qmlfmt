@@ -1,7 +1,6 @@
 namespace qmlfmt
 
 priv const MIN_CHAINED_CALLS: u64 = 2
-priv const BODY_KEYWORDS: [str; 2] = ["else", "do"]
 
 @derive(Copy)
 priv struct LineProps {
@@ -15,8 +14,7 @@ pub fn fold_long_lines(mut document: DocumentProps, placements: [PlacementProps]
     let folded_until: u64 = 0
     let start: u64 = 0
     while start < placements.len() {
-        let end = start + 1
-        while end < placements.len() && placements[end].breaks == 0 { end += 1 }
+        let end = line_end(placements, start)
         let is_current = !has_folded || start > folded_until
         if is_current && exceeds_limit(document, placements, start, end, column_limit) {
             let last_break = fold_line(mut document, start, end)
@@ -190,13 +188,6 @@ priv fn loosest_operators(document: DocumentProps, line: LineProps) -> Vec<u64> 
         if precedence == loosest { operators.push(index) }
     }
     operators
-}
-
-priv fn starts_unbraced_body(document: DocumentProps, index: u64) -> bool {
-    if document.is_any(index, ["{", ";"]) || document.is_comment(index) { return false }
-    if document.is_keyword(index - 1, BODY_KEYWORDS) { return !document.is_keyword(index, ["if"]) }
-    let before = document.nodes[index - 1]
-    before.role == TokenRoleEnum.Close && before.bracket == BracketKindEnum.HeadGroup
 }
 
 priv fn is_ternary_operator(document: DocumentProps, index: u64) -> bool {

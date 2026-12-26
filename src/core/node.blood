@@ -1,5 +1,7 @@
 namespace qmlfmt
 
+priv const BODY_KEYWORDS: [str; 2] = ["else", "do"]
+
 @derive(Copy)
 pub struct NodeProps {
     role: TokenRoleEnum = TokenRoleEnum.Plain,
@@ -54,4 +56,11 @@ pub fn holds_script(kind: BracketKindEnum) -> bool {
 
 pub fn expands_to_lines(kind: BracketKindEnum) -> bool {
     kind is .QmlObject | .QmlEnum | .Block | .Switch
+}
+
+pub fn starts_unbraced_body(document: DocumentProps, index: u64) -> bool {
+    if document.is_any(index, ["{", ";"]) || document.is_comment(index) { return false }
+    if document.is_keyword(index - 1, BODY_KEYWORDS) { return !document.is_keyword(index, ["if"]) }
+    let before = document.nodes[index - 1]
+    before.role == TokenRoleEnum.Close && before.bracket == BracketKindEnum.HeadGroup
 }
