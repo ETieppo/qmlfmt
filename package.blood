@@ -1,0 +1,5 @@
+Package {
+    name: "qmlfmt"
+    version: "0.1.0"
+    entry: "qmlfmt.main"
+}
