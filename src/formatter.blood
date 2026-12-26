@@ -3,13 +3,19 @@ namespace qmlfmt
 @derive(Copy)
 pub struct FormatSettingsProps {
     indent_width: u64 = 4,
+    column_limit: u64 = 80,
 }
 
 pub fn format_source(source: [u8], settings: FormatSettingsProps) -> Vec<u8> fails { FormatErrorEnum } {
     let tokens = lex(source)?
-    let document = build_document(source, move tokens)
-    let output = render(document, settings)
-    ensure_same_content(source, document.tokens, output)?
+    let document = build_document(source, tokens.clone())
+    let placements = place_tokens(document, settings)
+    while fold_long_lines(mut document, placements, settings.column_limit) {
+        document = build_document(source, document.tokens.clone())
+        placements = place_tokens(document, settings)
+    }
+    let output = render(document, placements)
+    ensure_same_content(source, tokens, output)?
     output.into_vec()
 }
 
@@ -22,19 +28,26 @@ priv fn push_repeated(mut output: std.bytes.Bytes, text: str, count: u64) {
     for _ in 0..count { output.push_str(text) }
 }
 
-priv fn render(document: DocumentProps, settings: FormatSettingsProps) -> std.bytes.Bytes {
-    let output = std.bytes.Bytes.new()
+priv fn place_tokens(document: DocumentProps, settings: FormatSettingsProps) -> Vec<PlacementProps> {
+    let placements: Vec<PlacementProps> = []
     let indentation = IndentationProps {}
-    let ending = line_ending(document.source)
     for index in 0..document.tokens.len() {
         let breaks = line_breaks_before(document, index)
         let level = indentation.advance(document, index, breaks > 0)
-        if breaks > 0 {
-            push_repeated(mut output, ending, breaks)
-            push_repeated(mut output, " ", level * settings.indent_width)
-        } else if has_space_before(document, index) {
-            output.push_byte(' ')
-        }
+        let indent = if breaks > 0 { level * settings.indent_width } else { 0 }
+        placements.push(PlacementProps { breaks, indent, has_space: breaks == 0 && has_space_before(document, index) })
+    }
+    placements
+}
+
+priv fn render(document: DocumentProps, placements: [PlacementProps]) -> std.bytes.Bytes {
+    let output = std.bytes.Bytes.new()
+    let ending = line_ending(document.source)
+    for index in 0..document.tokens.len() {
+        let placement = placements[index]
+        push_repeated(mut output, ending, placement.breaks)
+        push_repeated(mut output, " ", placement.indent)
+        if placement.has_space { output.push_byte(' ') }
         output.push_bytes(token_text(document.source, document.tokens[index]))
     }
     if !output.is_empty() { output.push_str(ending) }

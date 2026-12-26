@@ -82,8 +82,9 @@ priv fn comment_level(state: IndentationProps, document: DocumentProps, index: u
 
 priv fn value_level(state: IndentationProps, document: DocumentProps, index: u64) -> u64 {
     let is_keyed = document.nodes[index].container is .ObjectLiteral | .QmlEnum
+    let is_folded = if document.nodes[index].container_open is .Some(open) { document.tokens[open + 1].newlines_before > 0 } else { false }
     let .Some(before) = previous_significant(document.tokens, index) else { return state.frame.content }
-    let continues_value = is_keyed && !document.is(before, ",") && !document.is_role(before, TokenRoleEnum.Open)
+    let continues_value = (is_keyed || is_folded) && !document.is_any(before, [",", ";"]) && !document.is_role(before, TokenRoleEnum.Open)
     state.frame.content + (if continues_value { 1 } else { 0 })
 }
 

@@ -1,0 +1,87 @@
+namespace qmlfmt
+
+priv const NARROW_SETTINGS: FormatSettingsProps = FormatSettingsProps { indent_width: 2, column_limit: 30 }
+
+priv fn fold_text(source: str) -> str fails { FormatErrorEnum, std.Malformed } {
+    let formatted = format_source(source, NARROW_SETTINGS)?
+    let again = format_source(formatted, NARROW_SETTINGS)?
+    assert std.bytes.eq(formatted, again)
+    assert std.bytes.eq(without_blanks(source), without_blanks(formatted))
+    formatted.to_str()?
+}
+
+priv fn fold_member(member: str) -> str fails { FormatErrorEnum, std.Malformed } {
+    let formatted = fold_text("Item {\n$member\n}")?
+    let prefix = "Item {\n  "
+    let suffix = "\n}\n"
+    assert formatted.starts_with(prefix) && formatted.ends_with(suffix)
+    formatted[prefix.len()..formatted.len() - suffix.len()].clone().replace("\n  ", "\n")
+}
+
+test "lines within the limit are not folded" {
+    assert fold_member("x: aaaa ? bbbbbbbb : ccccccc")? == "x: aaaa ? bbbbbbbb : ccccccc"
+    assert fold_member("x: aaaa ? bbbbbbbb : cccccccc")? == "x: aaaa\n  ? bbbbbbbb\n  : cccccccc"
+}
+
+test "nested ternaries fold from the outside" {
+    let member = "x: isMac ? (width > 0 ? Math.min(width, height) : fallback) : 0"
+    assert fold_member(member)? == "x: isMac\n  ? (\n    width > 0\n      ? Math.min(\n        width,\n        height\n      )\n      : fallback\n  )\n  : 0"
+}
+
+test "only the loosest operators fold" {
+    assert fold_member("x: aaaaaa && bbbbbb || cccccc && dddd")? == "x: aaaaaa && bbbbbb\n  || cccccc && dddd"
+}
+
+test "arguments fold one per line" {
+    assert fold_member("x: call(aaaaaaaaa, bbbbbbbbb, ccc)")? == "x: call(\n  aaaaaaaaa,\n  bbbbbbbbb,\n  ccc\n)"
+    assert fold_member("x: call({ a: aaaaaaaaa, b: bbbbbbbbb })")? == "x: call({\n  a: aaaaaaaaa,\n  b: bbbbbbbbb\n})"
+}
+
+test "a dominant bracket folds before a single arithmetic operator" {
+    assert fold_member("x: (aaaaaaaaa + bbbbbbbbb + cc) / 10")? == "x: (\n  aaaaaaaaa + bbbbbbbbb + cc\n) / 10"
+}
+
+test "inline blocks expand before anything else" {
+    assert fold_member("onClicked: { aaaaaaaa(); bbbbbbbb() }")? == "onClicked: {\n  aaaaaaaa();\n  bbbbbbbb()\n}"
+    assert fold_member("x: call(aaaa, () => { bbbbbbbbbbbb() })")? == "x: call(aaaa, () => {\n  bbbbbbbbbbbb()\n})"
+}
+
+test "chained calls and unbraced bodies fold" {
+    assert fold_member("x: aaaa(bbbbbb).cccc(dddd).eeee(ffff)")? == "x: aaaa(bbbbbb)\n  .cccc(dddd)\n  .eeee(ffff)"
+    assert fold_member("onX: {\nif (aaaaaaaaaa) bbbbbbbbbbbbbb()\n}")? == "onX: {\n  if (aaaaaaaaaa)\n    bbbbbbbbbbbbbb()\n}"
+}
+
+test "folding never adds an unsafe line break" {
+    assert fold_member("onX: {\nreturn aaaaaaaaaaaaaaa + bbbbbbbbbb\n}")? == "onX: {\n  return aaaaaaaaaaaaaaa\n    + bbbbbbbbbb\n}"
+    assert fold_member("x: call(++aaaaaaaaaaaaa, bbbbbbbbbbbbb)")? == "x: call(++aaaaaaaaaaaaa,\n  bbbbbbbbbbbbb\n)"
+}
+
+test "trailing comments and texts are not folded" {
+    let long_comment = "x: 1 // aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    let long_text = "x: \"aaaaaaaa bbbbbbbb cccccccc dddddddd\""
+    assert fold_member(long_comment)? == long_comment
+    assert fold_member(long_text)? == long_text
+}
+
+test "columns count characters instead of bytes" {
+    assert fold_member("x: \"ááááááááááá\" + \"éééééé\"")? == "x: \"ááááááááááá\" + \"éééééé\""
+}
+
+test "damaged code is refused or preserved at every width" (seed: u64) {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read("spec/Messy.qml")?
+        let settings = FormatSettingsProps { indent_width: 2, column_limit: seed % 60 }
+        let end = seed
+        while end < source.len() {
+            let formatted = try { format_source(source[0..end], settings)? } catch {
+                error => {
+                    assert !(error is .ContentChanged { .. })
+                    end += 8
+                    continue
+                },
+            }
+            assert std.bytes.eq(format_source(formatted, settings)?, formatted)
+            end += 8
+        }
+    }
+}

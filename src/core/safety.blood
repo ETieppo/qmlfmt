@@ -23,5 +23,9 @@ priv fn keeps_line_semantics(source: [u8], tokens: [TokenProps], index: u64, new
     if had_newline == has_newline { return true }
     if had_newline { return token_is_any(source, tokens[index], ["{", "}", "else", "catch", "finally"]) }
     if token_is(source, tokens[index], "}") { return true }
+    allows_line_break(source, tokens, index)
+}
+
+pub fn allows_line_break(source: [u8], tokens: [TokenProps], index: u64) -> bool {
     !is_keyword(source, tokens, index - 1, NEWLINE_SENSITIVE_WORDS) && !token_is_any(source, tokens[index], ["++", "--", "=>"])
 }

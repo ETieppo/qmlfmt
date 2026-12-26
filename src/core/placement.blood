@@ -1,0 +1,8 @@
+namespace qmlfmt
+
+@derive(Copy)
+pub struct PlacementProps {
+    breaks: u64 = 0,
+    indent: u64 = 0,
+    has_space: bool = false,
+}

@@ -1,0 +1,44 @@
+namespace qmlfmt
+
+priv struct OperatorProps {
+    text: str,
+    precedence: u64,
+}
+
+priv const ARITHMETIC_PRECEDENCE: u64 = 8
+priv const OPERATORS: [OperatorProps; 22] = [
+    OperatorProps { text: "??", precedence: 0 },
+    OperatorProps { text: "||", precedence: 0 },
+    OperatorProps { text: "&&", precedence: 1 },
+    OperatorProps { text: "|", precedence: 2 },
+    OperatorProps { text: "^", precedence: 3 },
+    OperatorProps { text: "&", precedence: 4 },
+    OperatorProps { text: "==", precedence: 5 },
+    OperatorProps { text: "!=", precedence: 5 },
+    OperatorProps { text: "===", precedence: 5 },
+    OperatorProps { text: "!==", precedence: 5 },
+    OperatorProps { text: "<", precedence: 6 },
+    OperatorProps { text: ">", precedence: 6 },
+    OperatorProps { text: "<=", precedence: 6 },
+    OperatorProps { text: ">=", precedence: 6 },
+    OperatorProps { text: "<<", precedence: 7 },
+    OperatorProps { text: ">>", precedence: 7 },
+    OperatorProps { text: ">>>", precedence: 7 },
+    OperatorProps { text: "+", precedence: 8 },
+    OperatorProps { text: "-", precedence: 8 },
+    OperatorProps { text: "*", precedence: 9 },
+    OperatorProps { text: "/", precedence: 9 },
+    OperatorProps { text: "%", precedence: 9 },
+]
+
+pub fn foldable_precedence(document: DocumentProps, index: u64) -> Option<u64> {
+    if !document.is_role(index, TokenRoleEnum.BinaryOperator) { return .None }
+    for operator in OPERATORS {
+        if document.is(index, operator.text) { return .Some(operator.precedence) }
+    }
+    .None
+}
+
+pub fn is_arithmetic(document: DocumentProps, index: u64) -> bool {
+    (foldable_precedence(document, index) ?? 0) >= ARITHMETIC_PRECEDENCE
+}
