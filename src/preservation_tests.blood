@@ -13,7 +13,8 @@ test "formatted file is left untouched" {
 
 test "messy file matches the expected output" {
     provide { std.sys.Host } {
-        assert format_text(std.sys.Fs.read_text(MESSY_PATH)?)? == std.sys.Fs.read_text(MESSY_FORMATTED_PATH)?
+        assert format_text(std.sys.Fs.read_text(MESSY_PATH)?)? ==
+            std.sys.Fs.read_text(MESSY_FORMATTED_PATH)?
     }
 }
 
@@ -22,7 +23,8 @@ test "every non blank byte survives in order" {
         for path in [SKY_PATH, MESSY_PATH] {
             let source = std.sys.Fs.read(path)?
             let formatted = format_source(source, FormatSettingsProps {})?
-            assert std.bytes.eq(without_blanks(source), without_blanks(formatted))
+            assert std.bytes
+                .eq(without_blanks(source), without_blanks(formatted))
         }
     }
 }
@@ -33,9 +35,15 @@ test "every token survives with its exact text" {
         let formatted = format_source(source, FormatSettingsProps {})?
         let before = lex(source)?
         let after = lex(formatted)?
+
         assert before.len() == after.len()
+
         for index in 0..before.len() {
-            assert std.bytes.eq(token_text(source, before[index]), token_text(formatted, after[index]))
+            assert std.bytes
+                .eq(
+                    token_text(source, before[index]),
+                    token_text(formatted, after[index]),
+                )
         }
     }
 }
@@ -46,7 +54,8 @@ test "random layouts converge to the same output" (seed: u64) {
             let source = std.sys.Fs.read(path)?
             let shuffled = shuffle_layout(source, lex(source)?, seed)
             assert !std.bytes.eq(shuffled, source)
-            assert std.bytes.eq(format_source(shuffled, FormatSettingsProps {})?, source)
+            assert std.bytes
+                .eq(format_source(shuffled, FormatSettingsProps {})?, source)
         }
     }
 }
@@ -55,8 +64,11 @@ test "truncated code is refused or preserved" (seed: u64) {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read(MESSY_PATH)?
         let end = seed
+
         while end < source.len() {
-            assert is_preserved(source[0..end])
+            try {
+                assert is_preserved(source[0..end])?
+            }
             end += 8
         }
     }
@@ -66,24 +78,36 @@ test "code with one byte missing is refused or preserved" (seed: u64) {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read(MESSY_PATH)?
         let at = seed
+
         while at < source.len() {
             let damaged = std.bytes.Bytes.new()
             damaged.push_bytes(source[0..at])
             damaged.push_bytes(source[at + 1..source.len()])
-            assert is_preserved(damaged)
+
+            try {
+                assert is_preserved(damaged)?
+            }
             at += 8
         }
     }
 }
 
 test "strings templates regexes and comments keep inner spacing" {
-    let pieces = ["\"a   b\"", "'c   {  d'", "`e   $${ f  +  g }   h`", "/i   [/]  j/g", "/* k   \n   l */", "// m   n"]
+    let pieces = [
+        "\"a   b\"",
+        "'c   {  d'",
+        "`e   $${ f  +  g }   h`",
+        "/i   [/]  j/g",
+        "/* k   \n   l */",
+        "// m   n",
+    ]
+
     for piece in pieces {
-        let formatted = format_text("Item{\n  x:  foo( $piece\n)\n}")?
-        assert formatted.contains(piece)
+        assert (format_text("Item{\n  x:  foo( $piece\n)\n}")?).contains(piece)
     }
 }
 
 test "semicolons and trailing commas are kept" {
-    assert format_text("Item {\n    width: 1;\n    x: [1, 2,]\n}\n")? == "Item {\n    width: 1;\n    x: [1, 2,]\n}\n"
+    assert format_text("Item {\n    width: 1;\n    x: [1, 2,]\n}\n")? ==
+        "Item {\n    width: 1;\n    x: [1, 2,]\n}\n"
 }

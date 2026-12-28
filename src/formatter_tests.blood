@@ -4,6 +4,7 @@ priv fn body(text: str) -> str fails { FormatErrorEnum, std.Malformed } {
     let formatted = format_text("Item {\nfunction f() {\n$text\n}\n}")?
     let prefix = "Item {\n    function f() {\n        "
     let suffix = "\n    }\n}\n"
+
     assert formatted.starts_with(prefix) && formatted.ends_with(suffix)
     let inner = formatted[prefix.len()..formatted.len() - suffix.len()].clone()
     inner.replace("\n        ", "\n")
@@ -34,36 +35,48 @@ test "statements on one line are split only in expanded blocks" {
 }
 
 test "braces join their header" {
-    assert body("if(a)\n{\nb()\n}\nelse\n{\nc()\n}")? == "if (a) {\n    b()\n} else {\n    c()\n}"
-    assert body("try{\na()\n}\ncatch(e){\nb()\n}")? == "try {\n    a()\n} catch (e) {\n    b()\n}"
+    assert body("if(a)\n{\nb()\n}\nelse\n{\nc()\n}")? ==
+        "if (a) {\n    b()\n} else {\n    c()\n}"
+    assert body("try{\na()\n}\ncatch(e){\nb()\n}")? ==
+        "try {\n    a()\n} catch (e) {\n    b()\n}"
     assert body("a()\n{ b() }")? == "a()\n{ b() }"
 }
 
 test "unbraced bodies" {
-    assert body("for(a of b)\nif(c)\nd()\nelse\ne()\nf()")? == "for (a of b)\n    if (c) d()\n    else e()\nf()"
+    assert body("for(a of b)\nif(c)\nd()\nelse\ne()\nf()")? ==
+        "for (a of b)\n    if (c) d()\n    else e()\nf()"
     assert body("do{a()}while(b)\nc()")? == "do { a() } while (b)\nc()"
 }
 
 test "continuation lines" {
     assert body("a=b\n+c\nd()")? == "a = b\n    + c\nd()"
-    assert body("a\n.b()\n.c(()=>{\nd()\n})\ne()")? == "a\n    .b()\n    .c(() => {\n        d()\n    })\ne()"
+    assert body("a\n.b()\n.c(()=>{\nd()\n})\ne()")? ==
+        "a\n    .b()\n    .c(() => {\n        d()\n    })\ne()"
     assert body("return\na")? == "return\na"
 }
 
 test "switch" {
-    assert body("switch(a){\ncase 1:b();break;\ncase c?d:e:\nf()\ndefault:g()\n}")? == "switch (a) {\ncase 1: b(); break;\ncase c ? d : e:\n    f()\ndefault: g()\n}"
+    assert body(
+        "switch(a){\ncase 1:b();break;\ncase c?d:e:\nf()\ndefault:g()\n}"
+    )? ==
+        "switch (a) {\ncase 1: b(); break;\ncase c ? d : e:\n    f()\ndefault: g()\n}"
 }
 
 test "inline objects stay inline unless too long or at the root" {
-    let inline = "Item {\n    Behavior on x {\n        NumberAnimation { duration: 1; loops: 2 }\n    }\n}\n"
+    let inline =
+        "Item {\n    Behavior on x {\n        NumberAnimation { duration: 1; loops: 2 }\n    }\n}\n"
     assert format_text(inline)? == inline
-    assert format_text("Item{width:1;height:2}")? == "Item {\n    width: 1;\n    height: 2\n}\n"
+    assert format_text("Item{width:1;height:2}")? ==
+        "Item {\n    width: 1;\n    height: 2\n}\n"
+
     let long = std.text.join(Vec.filled<str>(40, "aaaa"), "+")
-    assert format_text("Item {\nText { x: $long }\n}")?.contains("    Text {\n        x: aaaa\n            + aaaa")
+    assert format_text("Item {\nText { x: $long }\n}")?
+        .contains("    Text {\n        x: aaaa\n            + aaaa")
 }
 
 test "blank lines" {
-    assert format_text("\n\nItem {\n\n\nx: 1\n\n\n\ny: 2\n\n}\n\n\n")? == "Item {\n    x: 1\n\n    y: 2\n}\n"
+    assert format_text("\n\nItem {\n\n\nx: 1\n\n\n\ny: 2\n\n}\n\n\n")? ==
+        "Item {\n    x: 1\n\n    y: 2\n}\n"
     assert format_text("")? == ""
     assert format_text(" \n\t\n")? == ""
 }
@@ -77,6 +90,9 @@ test "byte order mark is kept" {
 }
 
 test "indent width" {
-    let formatted = format_source("Item {\nx: 1\n}", FormatSettingsProps { indent_width: 2 })?
+    let formatted = format_source(
+        "Item {\nx: 1\n}",
+        FormatSettingsProps { indent_width: 2 },
+    )?
     assert formatted.to_str()? == "Item {\n  x: 1\n}\n"
 }

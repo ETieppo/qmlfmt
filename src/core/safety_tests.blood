@@ -1,11 +1,15 @@
 namespace qmlfmt
 
-priv fn is_accepted(source: str, output: str) -> bool fails { FormatErrorEnum } {
+priv fn is_accepted(source: str, output: str) -> bool
+    fails { FormatErrorEnum }
+{
     let tokens = lex(source)?
     try {
         ensure_same_content(source, tokens, output)?
         true
-    } catch { _ => false }
+    } catch {
+        _ => false,
+    }
 }
 
 test "blank changes are accepted" {

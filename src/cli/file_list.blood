@@ -9,29 +9,42 @@ pub struct FileListProps {
     seen: Set<str> = Set.new<str>(),
 }
 
-pub fn list_files(paths: [str]) -> FileListProps
-    needs { std.sys.Fs }
-{
+pub fn list_files(paths: [str]) -> FileListProps needs { std.sys.Fs } {
     let files = FileListProps {}
+
     for path in paths {
         if path == STDIN_NAME {
             files.add_file(path)
             continue
         }
-        if (std.path.file_name(path) ?? "") == GIT_FOLDER { continue }
+
+        if (std.path.file_name(path) ?? "") == GIT_FOLDER {
+            continue
+        }
+
         try {
             let target = std.sys.Fs.resolve(path)?
-            if std.sys.Fs.stat(target)?.kind == std.sys.FileKind.Dir { files.add_folder(path) } else { files.add_file(path) }
+            if std.sys.Fs.stat(target)?.kind == std.sys.FileKind.Dir {
+                files.add_folder(path)
+            } else {
+                files.add_file(path)
+            }
         } catch {
             std.sys.IoError { kind, .. } => files.failures.push("$path: $kind"),
         }
     }
+
     files
 }
 
 priv fn FileListProps.add_file(mut files: FileListProps, path: str) {
-    if path != STDIN_NAME && !path.ends_with(QML_EXTENSION) { return }
-    if files.seen.insert(std.path.normalize(path)) { files.filenames.push(path.clone()) }
+    if path != STDIN_NAME && !path.ends_with(QML_EXTENSION) {
+        return
+    }
+
+    if files.seen.insert(std.path.normalize(path)) {
+        files.filenames.push(path.clone())
+    }
 }
 
 priv fn FileListProps.add_folder(mut files: FileListProps, root: str)
@@ -39,23 +52,37 @@ priv fn FileListProps.add_folder(mut files: FileListProps, root: str)
 {
     let pending: Vec<str> = [root.clone()]
     let found: Vec<str> = []
+
     while !pending.is_empty() {
         let folder = pending.pop() ?? ""
-        let entries = try { std.sys.Fs.list(folder)? } catch {
+
+        let entries = try {
+            std.sys.Fs.list(folder)?
+        } catch {
             std.sys.IoError { kind, .. } => {
                 files.failures.push("$folder: $kind")
                 continue
-            },
+            }
         }
+
         for entry in entries {
             let path = std.path.join(folder, entry.name)
+
             match entry.kind {
                 .File => found.push(path),
-                .Dir => { if entry.name != GIT_FOLDER { pending.push(path) } },
-                .Symlink | .Other => {},
+                .Dir => {
+                    if entry.name != GIT_FOLDER {
+                        pending.push(path)
+                    }
+                }
+                .Symlink | .Other => {}
             }
         }
     }
+
     found.sort()
-    for path in found { files.add_file(path) }
+
+    for path in found {
+        files.add_file(path)
+    }
 }

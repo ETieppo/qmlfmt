@@ -19,37 +19,64 @@ pub fn token_is(source: [u8], token: TokenProps, text: str) -> bool {
 
 pub fn token_is_any(source: [u8], token: TokenProps, texts: [str]) -> bool {
     for text in texts {
-        if token_is(source, token, text) { return true }
+        if token_is(source, token, text) {
+            return true
+        }
     }
+
     false
 }
 
 pub fn is_comment(token: TokenProps) -> bool {
-    token.kind == TokenKindEnum.LineComment || token.kind == TokenKindEnum.BlockComment
+    token.kind == TokenKindEnum.LineComment
+        || token.kind == TokenKindEnum.BlockComment
 }
 
 pub fn previous_significant(tokens: [TokenProps], index: u64) -> Option<u64> {
     let at = index
+
     while at > 0 {
         at -= 1
-        if !is_comment(tokens[at]) && tokens[at].kind != TokenKindEnum.ByteOrderMark { return .Some(at) }
+
+        if !is_comment(tokens[at])
+            && tokens[at].kind != TokenKindEnum.ByteOrderMark
+        {
+            return .Some(at)
+        }
     }
+
     .None
 }
 
 pub fn next_significant(tokens: [TokenProps], index: u64) -> Option<u64> {
     let at = index
+
     while at < tokens.len() {
-        if !is_comment(tokens[at]) { return .Some(at) }
+        if !is_comment(tokens[at]) {
+            return .Some(at)
+        }
+
         at += 1
     }
+
     .None
 }
 
-pub fn is_keyword(source: [u8], tokens: [TokenProps], index: u64, keywords: [str]) -> bool {
-    if tokens[index].kind != TokenKindEnum.Word || !token_is_any(source, tokens[index], keywords) { return false }
+pub fn is_keyword(
+    source: [u8],
+    tokens: [TokenProps],
+    index: u64,
+    keywords: [str],
+) -> bool {
+    if tokens[index].kind != TokenKindEnum.Word
+        || !token_is_any(source, tokens[index], keywords)
+    {
+        return false
+    }
+
     if previous_significant(tokens, index) is .Some(before) {
         return !token_is_any(source, tokens[before], [".", "?."])
     }
+
     true
 }

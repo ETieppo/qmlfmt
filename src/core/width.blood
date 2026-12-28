@@ -1,21 +1,42 @@
 namespace qmlfmt
 
-pub fn exceeds_limit(document: DocumentProps, placements: [PlacementProps], start: u64, end: u64, column_limit: u64) -> bool {
+pub fn exceeds_limit(
+    document: DocumentProps,
+    placements: [PlacementProps],
+    start: u64,
+    end: u64,
+    column_limit: u64,
+) -> bool {
     let column = placements[start].indent
+
     for index in start..end {
-        if index > start && index + 1 == end && document.is_comment(index) { return false }
-        if index > start && placements[index].has_space { column += 1 }
+        if index > start && index + 1 == end && document.is_comment(index) {
+            return false
+        }
+
+        if index > start && placements[index].has_space {
+            column += 1
+        }
+
         let has_newline = false
+
         for byte in token_text(document.source, document.tokens[index]) {
             if byte == '\n' {
-                if !has_newline && column > column_limit { return true }
+                if !has_newline && column > column_limit {
+                    return true
+                }
+
                 has_newline = true
                 column = 0
             } else if byte & 192 != 128 {
                 column += 1
             }
         }
-        if !has_newline && column > column_limit { return true }
+
+        if !has_newline && column > column_limit {
+            return true
+        }
     }
+
     false
 }

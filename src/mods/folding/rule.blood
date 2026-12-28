@@ -9,194 +9,370 @@ priv struct LineProps {
     container: Option<u64> = Option.None,
 }
 
-pub fn fold_long_lines(mut document: DocumentProps, placements: [PlacementProps], column_limit: u64) -> bool {
+pub fn fold_long_lines(
+    mut document: DocumentProps,
+    placements: [PlacementProps],
+    column_limit: u64,
+) -> bool {
     let has_folded = false
     let folded_until: u64 = 0
     let start: u64 = 0
+
     while start < placements.len() {
         let end = line_end(placements, start)
         let is_current = !has_folded || start > folded_until
-        if is_current && exceeds_limit(document, placements, start, end, column_limit) {
+
+        if is_current
+            && exceeds_limit(document, placements, start, end, column_limit)
+        {
             let last_break = fold_line(mut document, start, end)
+
             if last_break > 0 {
                 has_folded = true
                 folded_until = last_break
             }
         }
+
         start = end
     }
+
     has_folded
 }
 
 priv fn fold_line(mut document: DocumentProps, start: u64, end: u64) -> u64 {
     let blocks = expand_blocks(mut document, start, end)
-    if blocks > 0 { return blocks }
+
+    if blocks > 0 {
+        return blocks
+    }
+
     let containers: Vec<Option<u64>> = [document.nodes[start].container_open]
+
     for index in start..end {
         let node = document.nodes[index]
-        if node.role == TokenRoleEnum.Close && node.partner < start && index > start { containers.push(node.container_open) }
+        if node.role == TokenRoleEnum.Close
+            && node.partner < start
+            && index > start
+        {
+            containers.push(node.container_open)
+        }
     }
+
     for closed in 0..containers.len() {
         let container = containers[containers.len() - 1 - closed]
-        let last_break = fold_container(mut document, LineProps { start, end, container })
-        if last_break > 0 { return last_break }
+        let last_break =
+            fold_container(mut document, LineProps { start, end, container })
+
+        if last_break > 0 {
+            return last_break
+        }
     }
+
     0
 }
 
 priv fn fold_container(mut document: DocumentProps, line: LineProps) -> u64 {
     let separators = fold_separators(mut document, line)
-    if separators > 0 { return separators }
-    let bodies = break_all(mut document, points_where(document, line, starts_unbraced_body))
-    if bodies > 0 { return bodies }
-    let ternaries = break_all(mut document, points_where(document, line, is_ternary_operator))
-    if ternaries > 0 { return ternaries }
+
+    if separators > 0 {
+        return separators
+    }
+
+    let bodies = break_all(
+        mut document,
+        points_where(document, line, starts_unbraced_body),
+    )
+
+    if bodies > 0 {
+        return bodies
+    }
+
+    let ternaries = break_all(
+        mut document,
+        points_where(document, line, is_ternary_operator),
+    )
+
+    if ternaries > 0 {
+        return ternaries
+    }
+
     let operators = loosest_operators(document, line)
     if is_dominated_by_bracket(document, line, operators) {
         let bracket = fold_widest_bracket(mut document, line)
-        if bracket > 0 { return bracket }
+        if bracket > 0 {
+            return bracket
+        }
     }
+
     let operations = break_all(mut document, operators)
-    if operations > 0 { return operations }
+    if operations > 0 {
+        return operations
+    }
+
     let calls = points_where(document, line, is_chained_call)
     if calls.len() >= MIN_CHAINED_CALLS {
         let chain = break_all(mut document, calls)
-        if chain > 0 { return chain }
+        if chain > 0 {
+            return chain
+        }
     }
+
     fold_widest_bracket(mut document, line)
 }
 
 priv fn break_before(mut document: DocumentProps, index: u64) -> u64 {
-    if document.tokens[index].newlines_before > 0 || document.is_kind(index, TokenKindEnum.LineComment) { return 0 }
-    if !allows_line_break(document.source, document.tokens, index) { return 0 }
+    if document.tokens[index].newlines_before > 0
+        || document.is_kind(index, TokenKindEnum.LineComment)
+    {
+        return 0
+    }
+
+    if !allows_line_break(document.source, document.tokens, index) {
+        return 0
+    }
+
     document.tokens[index].newlines_before = 1
     index
 }
 
 priv fn break_all(mut document: DocumentProps, points: [u64]) -> u64 {
     let last_break: u64 = 0
-    for point in points { last_break = std.num.max(last_break, break_before(mut document, point)) }
+
+    for point in points {
+        last_break = std.num.max(last_break, break_before(mut document, point))
+    }
+
     last_break
 }
 
-priv fn points_where(document: DocumentProps, line: LineProps, accepts: fn(DocumentProps, u64) -> bool) -> Vec<u64> {
+priv fn points_where(
+    document: DocumentProps,
+    line: LineProps,
+    accepts: fn(DocumentProps, u64) -> bool,
+) -> Vec<u64> {
     let points: Vec<u64> = []
+
     for index in line.start + 1..line.end {
-        if document.nodes[index].container_open == line.container && accepts(document, index) { points.push(index) }
+        if document.nodes[index].container_open == line.container
+            && accepts(document, index)
+        {
+            points.push(index)
+        }
     }
+
     points
 }
 
-priv fn expand_blocks(mut document: DocumentProps, start: u64, end: u64) -> u64 {
+priv fn expand_blocks(
+    mut document: DocumentProps,
+    start: u64,
+    end: u64,
+) -> u64 {
     let last_break: u64 = 0
     let index = start
+
     while index < end {
         let node = document.nodes[index]
-        let is_block = node.role == TokenRoleEnum.Open && expands_to_lines(node.bracket)
-        if is_block && node.partner > index + 1 && node.partner < end && can_expand(document, start, index) {
-            last_break = std.num.max(last_break, break_before(mut document, index + 1))
+        let is_block =
+            node.role == TokenRoleEnum.Open && expands_to_lines(node.bracket)
+
+        if is_block
+            && node.partner > index + 1
+            && node.partner < end
+            && can_expand(document, start, index)
+        {
+            last_break =
+                std.num.max(last_break, break_before(mut document, index + 1))
             index = node.partner
         }
+
         index += 1
     }
+
     last_break
 }
 
 priv fn can_expand(document: DocumentProps, start: u64, index: u64) -> bool {
     let node = document.nodes[index]
-    let .Some(open) = node.container_open else { return true }
-    if open < start { return true }
-    node.container == BracketKindEnum.Group && document.nodes[open].partner == node.partner + 1
+    let .Some(open) = node.container_open else {
+        return true
+    }
+
+    if open < start {
+        return true
+    }
+
+    node.container == BracketKindEnum.Group
+        && document.nodes[open].partner == node.partner + 1
 }
 
 priv fn fold_separators(mut document: DocumentProps, line: LineProps) -> u64 {
     if line.container is .Some(open) {
-        if !expands_to_lines(document.nodes[open].bracket) { return break_group(mut document, open) }
+        if !expands_to_lines(document.nodes[open].bracket) {
+            return break_group(mut document, open)
+        }
     }
-    let statements = break_all(mut document, points_where(document, line, follows_statement_end))
-    if statements > 0 { return statements }
+
+    let statements = break_all(
+        mut document,
+        points_where(document, line, follows_statement_end),
+    )
+
+    if statements > 0 {
+        return statements
+    }
+
     break_all(mut document, points_where(document, line, follows_comma))
 }
 
 priv fn break_group(mut document: DocumentProps, open: u64) -> u64 {
     let close = document.nodes[open].partner
-    if close <= open + 1 { return 0 }
-    let content = LineProps { start: open + 1, end: close, container: .Some(open) }
+    if close <= open + 1 {
+        return 0
+    }
+
+    let content =
+        LineProps { start: open + 1, end: close, container: .Some(open) }
     let points = points_where(document, content, follows_element)
+
     points.push(open + 1)
     points.push(close)
     break_all(mut document, points)
 }
 
-priv fn fold_widest_bracket(mut document: DocumentProps, line: LineProps) -> u64 {
+priv fn fold_widest_bracket(
+    mut document: DocumentProps,
+    line: LineProps,
+) -> u64 {
     let width_limit = std.u64.MAX
+
     while widest_bracket(document, line, width_limit) is .Some(open) {
-        let last_break = break_group(mut document, innermost_sole_bracket(document, open))
-        if last_break > 0 { return last_break }
+        let last_break =
+            break_group(mut document, innermost_sole_bracket(document, open))
+
+        if last_break > 0 {
+            return last_break
+        }
+
         width_limit = bracket_width(document, open)
     }
+
     0
 }
 
-priv fn widest_bracket(document: DocumentProps, line: LineProps, width_limit: u64) -> Option<u64> {
+priv fn widest_bracket(
+    document: DocumentProps,
+    line: LineProps,
+    width_limit: u64,
+) -> Option<u64> {
     let widest: Option<u64> = .None
     let widest_width: u64 = 0
+
     for index in line.start..line.end {
-        if document.nodes[index].container_open != line.container || !is_foldable_bracket(document, index) { continue }
+        if document.nodes[index].container_open != line.container
+            || !is_foldable_bracket(document, index)
+        {
+            continue
+        }
+
         let width = bracket_width(document, index)
         if width > widest_width && width < width_limit {
             widest = .Some(index)
             widest_width = width
         }
     }
+
     widest
 }
 
 priv fn bracket_width(document: DocumentProps, open: u64) -> u64 {
-    document.tokens[document.nodes[open].partner].end - document.tokens[open].start
+    document.tokens[document.nodes[open].partner].end -
+        document.tokens[open].start
 }
 
-priv fn is_dominated_by_bracket(document: DocumentProps, line: LineProps, operators: [u64]) -> bool {
-    if operators.len() != 1 || !is_arithmetic(document, operators[0]) { return false }
-    let .Some(open) = widest_bracket(document, line, std.u64.MAX) else { return false }
-    let line_width = document.tokens[line.end - 1].end - document.tokens[line.start].start
+priv fn is_dominated_by_bracket(
+    document: DocumentProps,
+    line: LineProps,
+    operators: [u64],
+) -> bool {
+    if operators.len() != 1 || !is_arithmetic(document, operators[0]) {
+        return false
+    }
+
+    let .Some(open) = widest_bracket(document, line, std.u64.MAX) else {
+        return false
+    }
+
+    let line_width =
+        document.tokens[line.end - 1].end - document.tokens[line.start].start
+
     bracket_width(document, open) * 2 > line_width
 }
 
 priv fn innermost_sole_bracket(document: DocumentProps, open: u64) -> u64 {
     let at = open
-    while is_foldable_bracket(document, at + 1) && document.nodes[at + 1].partner + 1 == document.nodes[at].partner { at += 1 }
+
+    while is_foldable_bracket(document, at + 1)
+        && document.nodes[at + 1].partner + 1 == document.nodes[at].partner
+    {
+        at += 1
+    }
+
     at
 }
 
 priv fn is_foldable_bracket(document: DocumentProps, index: u64) -> bool {
     let node = document.nodes[index]
-    if node.role != TokenRoleEnum.Open || expands_to_lines(node.bracket) || node.partner <= index + 1 { return false }
+
+    if node.role != TokenRoleEnum.Open
+        || expands_to_lines(node.bracket)
+        || node.partner <= index + 1
+    {
+        return false
+    }
+
     !document.is(index, "[") || document.tokens[index].operand_expected
 }
 
-priv fn loosest_operators(document: DocumentProps, line: LineProps) -> Vec<u64> {
+priv fn loosest_operators(
+    document: DocumentProps,
+    line: LineProps,
+) -> Vec<u64> {
     let operators: Vec<u64> = []
     let loosest = std.u64.MAX
+
     for index in line.start + 1..line.end {
-        if document.nodes[index].container_open != line.container { continue }
-        let .Some(precedence) = foldable_precedence(document, index) else { continue }
+        if document.nodes[index].container_open != line.container {
+            continue
+        }
+
+        let .Some(precedence) = foldable_precedence(document, index) else {
+            continue
+        }
+
         if precedence < loosest {
             loosest = precedence
             operators.clear()
         }
-        if precedence == loosest { operators.push(index) }
+
+        if precedence == loosest {
+            operators.push(index)
+        }
     }
+
     operators
 }
 
 priv fn is_chained_call(document: DocumentProps, index: u64) -> bool {
-    document.is_role(index, TokenRoleEnum.Access) && document.is(index - 1, ")")
-        && index + 2 < document.tokens.len() && document.is(index + 2, "(")
+    document.is_role(index, TokenRoleEnum.Access)
+        && document.is(index - 1, ")")
+        && index + 2 < document.tokens.len()
+        && document.is(index + 2, "(")
 }
 
 priv fn follows_statement_end(document: DocumentProps, index: u64) -> bool {
-    document.is(index - 1, ";") || document.is_role(index - 1, TokenRoleEnum.CaseColon)
+    document.is(index - 1, ";")
+        || document.is_role(index - 1, TokenRoleEnum.CaseColon)
 }
 
 priv fn follows_comma(document: DocumentProps, index: u64) -> bool {

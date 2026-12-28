@@ -18,23 +18,43 @@ pub struct DocumentProps {
     nodes: Vec<NodeProps>,
 }
 
-pub fn DocumentProps.is(document: DocumentProps, index: u64, text: str) -> bool {
+pub fn DocumentProps.is (
+    document: DocumentProps,
+    index: u64,
+    text: str,
+) -> bool {
     token_is(document.source, document.tokens[index], text)
 }
 
-pub fn DocumentProps.is_any(document: DocumentProps, index: u64, texts: [str]) -> bool {
+pub fn DocumentProps.is_any(
+    document: DocumentProps,
+    index: u64,
+    texts: [str],
+) -> bool {
     token_is_any(document.source, document.tokens[index], texts)
 }
 
-pub fn DocumentProps.is_keyword(document: DocumentProps, index: u64, keywords: [str]) -> bool {
+pub fn DocumentProps.is_keyword(
+    document: DocumentProps,
+    index: u64,
+    keywords: [str],
+) -> bool {
     is_keyword(document.source, document.tokens, index, keywords)
 }
 
-pub fn DocumentProps.is_kind(document: DocumentProps, index: u64, kind: TokenKindEnum) -> bool {
+pub fn DocumentProps.is_kind(
+    document: DocumentProps,
+    index: u64,
+    kind: TokenKindEnum,
+) -> bool {
     document.tokens[index].kind == kind
 }
 
-pub fn DocumentProps.is_role(document: DocumentProps, index: u64, role: TokenRoleEnum) -> bool {
+pub fn DocumentProps.is_role(
+    document: DocumentProps,
+    index: u64,
+    role: TokenRoleEnum,
+) -> bool {
     document.nodes[index].role == role
 }
 
@@ -42,8 +62,15 @@ pub fn DocumentProps.is_comment(document: DocumentProps, index: u64) -> bool {
     is_comment(document.tokens[index])
 }
 
-pub fn DocumentProps.is_container_inline(document: DocumentProps, index: u64) -> bool {
-    if document.nodes[index].container_open is .Some(open) { document.nodes[open].is_inline } else { false }
+pub fn DocumentProps.is_container_inline(
+    document: DocumentProps,
+    index: u64,
+) -> bool {
+    if document.nodes[index].container_open is .Some(open) {
+        document.nodes[open].is_inline
+    } else {
+        false
+    }
 }
 
 pub fn holds_statements(kind: BracketKindEnum) -> bool {
@@ -59,12 +86,24 @@ pub fn expands_to_lines(kind: BracketKindEnum) -> bool {
 }
 
 pub fn starts_unbraced_body(document: DocumentProps, index: u64) -> bool {
-    if document.is_any(index, ["{", ";"]) || document.is_comment(index) { return false }
-    if document.is_keyword(index - 1, BODY_KEYWORDS) { return !document.is_keyword(index, ["if"]) }
+    if document.is_any(index, ["{", ";"]) || document.is_comment(index) {
+        return false
+    }
+
+    if document.is_keyword(index - 1, BODY_KEYWORDS) {
+        return !document.is_keyword(index, ["if"])
+    }
+
     let before = document.nodes[index - 1]
-    before.role == TokenRoleEnum.Close && before.bracket == BracketKindEnum.HeadGroup
+
+    before.role == TokenRoleEnum.Close
+        && before.bracket == BracketKindEnum.HeadGroup
 }
 
 pub fn is_ternary_operator(document: DocumentProps, index: u64) -> bool {
-    document.is_role(index, TokenRoleEnum.TernaryColon) || (document.is_role(index, TokenRoleEnum.BinaryOperator) && document.is(index, "?"))
+    document.is_role(index, TokenRoleEnum.TernaryColon)
+        || (
+            document.is_role(index, TokenRoleEnum.BinaryOperator)
+                && document.is(index, "?")
+        )
 }

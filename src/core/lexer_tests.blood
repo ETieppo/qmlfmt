@@ -1,9 +1,13 @@
 namespace qmlfmt
 
-priv fn count_kind(source: str, kind: TokenKindEnum) -> u64 fails { FormatErrorEnum } {
+priv fn count_kind(source: str, kind: TokenKindEnum) -> u64
+    fails { FormatErrorEnum }
+{
     let count: u64 = 0
     for token in lex(source)? {
-        if token.kind == kind { count += 1 }
+        if token.kind == kind {
+            count += 1
+        }
     }
     count
 }
@@ -21,7 +25,10 @@ test "slash is division after operands and regex elsewhere" {
 }
 
 test "templates nest as one token" {
-    assert count_kind("`a $${ b(`c $${ {d: '}'} }`) } e`", TokenKindEnum.Template)? == 1
+    assert count_kind(
+        "`a $${ b(`c $${ {d: '}'} }`) } e`",
+        TokenKindEnum.Template,
+    )? == 1
 }
 
 test "numbers and optional chaining" {
@@ -30,11 +37,16 @@ test "numbers and optional chaining" {
 }
 
 test "broken sources are refused" {
-    for source in ["\"a", "`a", "`$${a`", "/* a", "Item {", "Item }", "(]", "x = /a\n"] {
+    for source in [
+        "\"a", "`a", "`$${a`", "/* a", "Item {", "Item }", "(]", "x = /a\n",
+    ]
+    {
         let is_refused = try {
             let _ = lex(source)?
             false
-        } catch { _ => true }
+        } catch {
+            _ => true,
+        }
         assert is_refused
     }
 }

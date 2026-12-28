@@ -25,13 +25,26 @@ pub struct IndentationProps {
     has_break: bool = false,
 }
 
-pub fn IndentationProps.advance(mut state: IndentationProps, document: DocumentProps, index: u64, starts_line: bool) -> u64 {
-    if starts_line { state.has_break = true }
+pub fn IndentationProps.advance(
+    mut state: IndentationProps,
+    document: DocumentProps,
+    index: u64,
+    starts_line: bool,
+) -> u64 {
+    if starts_line {
+        state.has_break = true
+    }
+
     if document.is_comment(index) {
         let level = comment_level(state, document, index)
-        if starts_line { state.line_base = level }
+
+        if starts_line {
+            state.line_base = level
+        }
+
         return level
     }
+
     let node = document.nodes[index]
     if node.role == TokenRoleEnum.Close {
         state.line_base = state.frame.base
@@ -39,82 +52,217 @@ pub fn IndentationProps.advance(mut state: IndentationProps, document: DocumentP
         state.has_break = false
         return state.line_base
     }
-    let level = if holds_statements(node.container) { state.enter_token(document, index) } else { value_level(state, document, index) }
-    if starts_line { state.line_base = level }
+
+    let level = if holds_statements(node.container) {
+        state.enter_token(document, index)
+    } else {
+        value_level(state, document, index)
+    }
+
+    if starts_line {
+        state.line_base = level
+    }
+
     track_ternary(mut state.frame.ternaries, document, index, starts_line)
+
     if node.role == TokenRoleEnum.Open {
-        let opened = IndentFrameProps { base: state.line_base, content: state.line_base + 1 }
+        let opened = IndentFrameProps {
+            base: state.line_base,
+            content: state.line_base + 1,
+        }
+
         state.parents.push(std.mem.replace(mut state.frame, move opened))
     }
+
     state.has_break = false
     level
 }
 
-priv fn IndentationProps.enter_token(mut state: IndentationProps, document: DocumentProps, index: u64) -> u64 {
+priv fn IndentationProps.enter_token(
+    mut state: IndentationProps,
+    document: DocumentProps,
+    index: u64,
+) -> u64 {
     let position = statement_position(document, index, state.has_break)
+
     match position {
         .Start => {
             state.frame.extra = 0
             state.frame.if_levels.clear()
-        },
-        .Else => { state.frame.extra = state.frame.if_levels.pop() ?? 0 },
-        .Nested => { if state.has_break { state.frame.extra += 1 } },
-        .Continuation => {},
+        }
+        .Else => {
+            state.frame.extra = state.frame.if_levels.pop() ?? 0
+        }
+        .Nested => {
+            if state.has_break {
+                state.frame.extra += 1
+            }
+        }
+        .Continuation => {}
     }
-    if position != StatementPositionEnum.Continuation { state.frame.ternaries.clear() }
-    if position != StatementPositionEnum.Continuation && document.is_keyword(index, ["if"]) {
+
+    if position != StatementPositionEnum.Continuation {
+        state.frame.ternaries.clear()
+    }
+
+    if position != StatementPositionEnum.Continuation
+        && document.is_keyword(index, ["if"])
+    {
         state.frame.if_levels.push(state.frame.extra)
     }
-    if is_case_label(document, index) { return state.frame.base }
-    let continuation = if position == StatementPositionEnum.Continuation { 1 + ternary_depth(state.frame.ternaries, document, index) } else { 0 }
+
+    if is_case_label(document, index) {
+        return state.frame.base
+    }
+
+    let continuation = if position == StatementPositionEnum.Continuation {
+        1 + ternary_depth(state.frame.ternaries, document, index)
+    } else {
+        0
+    }
+
     state.frame.content + state.frame.extra + continuation
 }
 
-priv fn comment_level(state: IndentationProps, document: DocumentProps, index: u64) -> u64 {
-    let .Some(next) = next_significant(document.tokens, index) else { return state.frame.content }
-    if document.is_role(next, TokenRoleEnum.Close) { return state.frame.content }
-    if !holds_statements(document.nodes[next].container) { return value_level(state, document, next) }
-    if is_case_label(document, next) { return state.frame.base }
+priv fn comment_level(
+    state: IndentationProps,
+    document: DocumentProps,
+    index: u64,
+) -> u64 {
+    let .Some(next) = next_significant(document.tokens, index) else {
+        return state.frame.content
+    }
+
+    if document.is_role(next, TokenRoleEnum.Close) {
+        return state.frame.content
+    }
+
+    if !holds_statements(document.nodes[next].container) {
+        return value_level(state, document, next)
+    }
+
+    if is_case_label(document, next) {
+        return state.frame.base
+    }
+
     let if_levels = state.frame.if_levels
+
     match statement_position(document, next, true) {
         .Start => state.frame.content,
-        .Else => state.frame.content + (if if_levels.is_empty() { 0 } else { if_levels[if_levels.len() - 1] }),
+        .Else => state.frame.content +
+            (
+                if if_levels.is_empty() {
+                    0
+                } else {
+                    if_levels[if_levels.len() - 1]
+                }
+            ),
         .Nested => state.frame.content + state.frame.extra + 1,
-        .Continuation => state.frame.content + state.frame.extra + 1 + ternary_depth(state.frame.ternaries, document, next),
+        .Continuation => state.frame.content +
+            state.frame.extra +
+            1 +
+            ternary_depth(state.frame.ternaries, document, next),
     }
 }
 
-priv fn value_level(state: IndentationProps, document: DocumentProps, index: u64) -> u64 {
+priv fn value_level(
+    state: IndentationProps,
+    document: DocumentProps,
+    index: u64,
+) -> u64 {
     let is_keyed = document.nodes[index].container is .ObjectLiteral | .QmlEnum
-    let is_folded = if document.nodes[index].container_open is .Some(open) { document.tokens[open + 1].newlines_before > 0 } else { false }
-    let .Some(before) = previous_significant(document.tokens, index) else { return state.frame.content }
-    let continues_value = (is_keyed || is_folded) && !document.is_any(before, [",", ";"]) && !document.is_role(before, TokenRoleEnum.Open)
-    state.frame.content + (if continues_value { 1 } else { 0 }) + ternary_depth(state.frame.ternaries, document, index)
+
+    let is_folded = if document.nodes[index].container_open is .Some(open) {
+        document.tokens[open + 1].newlines_before > 0
+    } else {
+        false
+    }
+
+    let .Some(before) = previous_significant(document.tokens, index) else {
+        return state.frame.content
+    }
+
+    let continues_value = (is_keyed || is_folded)
+        && !document.is_any(before, [",", ";"])
+        && !document.is_role(before, TokenRoleEnum.Open)
+
+    state.frame.content +
+        (if continues_value { 1 } else { 0 }) +
+        ternary_depth(state.frame.ternaries, document, index)
 }
 
 priv fn is_case_label(document: DocumentProps, index: u64) -> bool {
-    document.nodes[index].container == BracketKindEnum.Switch && document.is_keyword(index, ["case", "default"])
+    document.nodes[index].container == BracketKindEnum.Switch
+        && document.is_keyword(index, ["case", "default"])
 }
 
-priv fn statement_position(document: DocumentProps, index: u64, has_break: bool) -> StatementPositionEnum {
-    let .Some(before) = previous_significant(document.tokens, index) else { return .Start }
+priv fn statement_position(
+    document: DocumentProps,
+    index: u64,
+    has_break: bool,
+) -> StatementPositionEnum {
+    let .Some(before) = previous_significant(document.tokens, index) else {
+        return .Start
+    }
+
     let node = document.nodes[before]
-    if holds_script(document.nodes[index].container) && document.is_keyword(index, ["else"]) { return .Else }
-    if node.role is .Open | .CaseColon || document.is(before, ";") { return .Start }
-    if node.role == TokenRoleEnum.Close && node.bracket == BracketKindEnum.HeadGroup { return .Nested }
-    if node.role == TokenRoleEnum.Close && node.bracket == BracketKindEnum.LoopTailGroup { return .Start }
-    if document.is_keyword(before, ["else", "do"]) { return .Nested }
+
+    if holds_script(document.nodes[index].container)
+        && document.is_keyword(index, ["else"])
+    {
+        return .Else
+    }
+
+    if node.role is .Open | .CaseColon || document.is(before, ";") {
+        return .Start
+    }
+
+    if node.role == TokenRoleEnum.Close
+        && node.bracket == BracketKindEnum.HeadGroup
+    {
+        return .Nested
+    }
+
+    if node.role == TokenRoleEnum.Close
+        && node.bracket == BracketKindEnum.LoopTailGroup
+    {
+        return .Start
+    }
+
+    if document.is_keyword(before, ["else", "do"]) {
+        return .Nested
+    }
+
     let starts_operand = can_start_statement(document, index)
+
     if node.role == TokenRoleEnum.Close && expands_to_lines(node.bracket) {
         return if starts_operand { .Start } else { .Continuation }
     }
-    if !has_break { return .Continuation }
-    if document.is_keyword(before, UNFINISHED_JUMPS) { return .Start }
-    if starts_operand && !document.tokens[index].operand_expected { .Start } else { .Continuation }
+
+    if !has_break {
+        return .Continuation
+    }
+
+    if document.is_keyword(before, UNFINISHED_JUMPS) {
+        return .Start
+    }
+
+    if starts_operand && !document.tokens[index].operand_expected {
+        .Start
+    } else {
+        .Continuation
+    }
 }
 
 priv fn can_start_statement(document: DocumentProps, index: u64) -> bool {
-    if document.is_keyword(index, ["in", "instanceof"]) { return false }
-    if document.tokens[index].kind is .Word | .Number | .Text { return true }
-    document.is(index, "{") || document.is_role(index, TokenRoleEnum.PrefixOperator)
+    if document.is_keyword(index, ["in", "instanceof"]) {
+        return false
+    }
+
+    if document.tokens[index].kind is .Word | .Number | .Text {
+        return true
+    }
+
+    document.is(index, "{")
+        || document.is_role(index, TokenRoleEnum.PrefixOperator)
 }

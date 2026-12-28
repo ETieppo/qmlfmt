@@ -1,6 +1,8 @@
 namespace qmlfmt
 
-priv fn join_script(script: str) -> str fails { FormatErrorEnum, std.Malformed } {
+priv fn join_script(script: str) -> str
+    fails { FormatErrorEnum, std.Malformed }
+{
     let settings = FormatSettingsProps { indent_width: 2, column_limit: 30 }
     let source = "Item {\nfunction f() {\n$script\n}\n}"
     let formatted = format_source(source, settings)?
@@ -9,13 +11,17 @@ priv fn join_script(script: str) -> str fails { FormatErrorEnum, std.Malformed }
     let prefix = "Item {\n  function f() {\n    "
     let suffix = "\n  }\n}\n"
     let text = formatted.to_str()?
-    text[prefix.len()..text.len() - suffix.len()].clone().replace("\n    ", "\n")
+    text[prefix.len()..text.len() - suffix.len()]
+        .clone()
+        .replace("\n    ", "\n")
 }
 
 test "short bodies join their head" {
-    assert join_script("if (!m)\nreturn null;\nb()")? == "if (!m) return null;\nb()"
+    assert join_script("if (!m)\nreturn null;\nb()")? ==
+        "if (!m) return null;\nb()"
     assert join_script("if (a)\nreturn\nb()")? == "if (a) return\nb()"
-    assert join_script("if (a)\nb()\nelse if (c)\nd()\nelse\ne()")? == "if (a) b()\nelse if (c) d()\nelse e()"
+    assert join_script("if (a)\nb()\nelse if (c)\nd()\nelse\ne()")? ==
+        "if (a) b()\nelse if (c) d()\nelse e()"
     assert join_script("for (a of b)\n++c")? == "for (a of b) ++c"
     assert join_script("while (a)\n(b)()")? == "while (a) (b)()"
 }
@@ -25,7 +31,8 @@ test "long multiline or nested bodies stay below their head" {
     assert join_script(long)? == long
     let multiline = "if (a)\n  b(() => {\n    c()\n  })"
     assert join_script(multiline)? == multiline
-    assert join_script("for (a of b)\nif (c)\nd()")? == "for (a of b)\n  if (c) d()"
+    assert join_script("for (a of b)\nif (c)\nd()")? ==
+        "for (a of b)\n  if (c) d()"
 }
 
 test "commented heads are not joined" {
@@ -40,6 +47,8 @@ test "only line breaks after a statement head can be removed" {
     let is_refused = try {
         ensure_same_content(call, lex(call)?, "{ f(a) b }")?
         false
-    } catch { error => error is .ContentChanged { .. } }
+    } catch {
+        error => error is .ContentChanged { .. },
+    }
     assert is_refused
 }

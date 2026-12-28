@@ -6,23 +6,34 @@ priv const MAX_INLINE_BLOCKS: u64 = 16
 priv const MAX_BLANK_LINES: u64 = 16
 
 @derive(Show)
-pub struct ConfigErrorProps {
-    message: str,
-}
+pub struct ConfigErrorProps { message: str }
 
-pub fn read_settings(document: toml.Value) -> FormatSettingsProps fails { ConfigErrorProps } {
+pub fn read_settings(document: toml.Value) -> FormatSettingsProps
+    fails { ConfigErrorProps }
+{
     let settings = FormatSettingsProps {}
-    let .Table { entries } = document else { return settings }
+    let .Table { entries } = document else {
+        return settings
+    }
+
     for entry in entries {
         let key: view str = entry.key
         if key == "indent_width" {
-            settings.indent_width = read_number(key, entry.value, 0, MAX_INDENT_WIDTH)?
+            settings.indent_width =
+                read_number(key, entry.value, 0, MAX_INDENT_WIDTH)?
         } else if key == "column_limit" {
-            settings.column_limit = read_number(key, entry.value, MIN_COLUMN_LIMIT, MAX_COLUMN_LIMIT)?
+            settings.column_limit = read_number(
+                key,
+                entry.value,
+                MIN_COLUMN_LIMIT,
+                MAX_COLUMN_LIMIT,
+            )?
         } else if key == "max_inline_blocks" {
-            settings.max_inline_blocks = read_number(key, entry.value, 0, MAX_INLINE_BLOCKS)?
+            settings.max_inline_blocks =
+                read_number(key, entry.value, 0, MAX_INLINE_BLOCKS)?
         } else if key == "max_blank_lines" {
-            settings.max_blank_lines = read_number(key, entry.value, 0, MAX_BLANK_LINES)?
+            settings.max_blank_lines =
+                read_number(key, entry.value, 0, MAX_BLANK_LINES)?
         } else if key == "fold_long_lines" {
             settings.fold_long_lines = read_switch(key, entry.value)?
         } else if key == "join_short_bodies" {
@@ -31,17 +42,35 @@ pub fn read_settings(document: toml.Value) -> FormatSettingsProps fails { Config
             fail ConfigErrorProps { message: "unknown setting: $key" }
         }
     }
+
     settings
 }
 
-priv fn read_number(key: str, value: toml.Value, lowest: u64, highest: u64) -> u64 fails { ConfigErrorProps } {
+priv fn read_number(
+    key: str,
+    value: toml.Value,
+    lowest: u64,
+    highest: u64,
+) -> u64
+    fails { ConfigErrorProps }
+{
     if value is .Int { v } {
-        if v >= lowest.to_i64() && v <= highest.to_i64() { return v.to_u64() }
+        if v >= lowest.to_i64() && v <= highest.to_i64() {
+            return v.to_u64()
+        }
     }
-    fail ConfigErrorProps { message: "$key needs a whole number from $lowest to $highest" }
+
+    fail ConfigErrorProps {
+        message: "$key needs a whole number from $lowest to $highest",
+    }
 }
 
-priv fn read_switch(key: str, value: toml.Value) -> bool fails { ConfigErrorProps } {
-    if value is .Bool { v } { return v }
+priv fn read_switch(key: str, value: toml.Value) -> bool
+    fails { ConfigErrorProps }
+{
+    if value is .Bool { v } {
+        return v
+    }
+
     fail ConfigErrorProps { message: "$key needs true or false" }
 }

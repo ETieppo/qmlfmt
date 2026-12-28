@@ -1,9 +1,6 @@
 namespace qmlfmt
 
-priv struct OperatorProps {
-    text: str,
-    precedence: u64,
-}
+priv struct OperatorProps { text: str, precedence: u64 }
 
 priv const ARITHMETIC_PRECEDENCE: u64 = 8
 priv const OPERATORS: [OperatorProps; 22] = [
@@ -32,10 +29,16 @@ priv const OPERATORS: [OperatorProps; 22] = [
 ]
 
 pub fn foldable_precedence(document: DocumentProps, index: u64) -> Option<u64> {
-    if !document.is_role(index, TokenRoleEnum.BinaryOperator) { return .None }
-    for operator in OPERATORS {
-        if document.is(index, operator.text) { return .Some(operator.precedence) }
+    if !document.is_role(index, TokenRoleEnum.BinaryOperator) {
+        return .None
     }
+
+    for operator in OPERATORS {
+        if document.is(index, operator.text) {
+            return .Some(operator.precedence)
+        }
+    }
+
     .None
 }
 

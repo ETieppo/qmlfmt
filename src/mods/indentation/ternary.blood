@@ -6,52 +6,92 @@ pub struct TernaryProps {
     is_broken: bool = false,
 }
 
-pub fn ternary_depth(ternaries: [TernaryProps], document: DocumentProps, index: u64) -> u64 {
+pub fn ternary_depth(
+    ternaries: [TernaryProps],
+    document: DocumentProps,
+    index: u64,
+) -> u64 {
     let enclosing = if document.is_role(index, TokenRoleEnum.TernaryColon) {
         open_ternary(ternaries)
-    } else if follows_ternary_operator(document, index) && !ternaries.is_empty() {
+    } else if follows_ternary_operator(document, index)
+        && !ternaries.is_empty()
+    {
         ternaries.len() - 1
     } else {
         ternaries.len()
     }
+
     let depth: u64 = 0
+
     for at in 0..enclosing {
-        if ternaries[at].is_broken { depth += 1 }
+        if ternaries[at].is_broken {
+            depth += 1
+        }
     }
+
     depth
 }
 
-pub fn track_ternary(mut ternaries: Vec<TernaryProps>, document: DocumentProps, index: u64, starts_line: bool) {
+pub fn track_ternary(
+    mut ternaries: Vec<TernaryProps>,
+    document: DocumentProps,
+    index: u64,
+    starts_line: bool,
+) {
     if document.is_any(index, [",", ";"]) {
         ternaries.clear()
         return
     }
+
     if is_ternary_operator(document, index) {
         if document.is(index, "?") {
             ternaries.push(TernaryProps { is_broken: starts_line })
             return
         }
+
         let current = open_ternary(ternaries)
+
         ternaries.truncate(current + 1)
-        if ternaries.is_empty() { return }
+
+        if ternaries.is_empty() {
+            return
+        }
+
         ternaries[current].has_alternative = true
-        if starts_line { ternaries[current].is_broken = true }
+
+        if starts_line {
+            ternaries[current].is_broken = true
+        }
+
         return
     }
-    if starts_line && follows_ternary_operator(document, index) && !ternaries.is_empty() {
+
+    if starts_line
+        && follows_ternary_operator(document, index)
+        && !ternaries.is_empty()
+    {
         ternaries[ternaries.len() - 1].is_broken = true
     }
 }
 
 priv fn open_ternary(ternaries: [TernaryProps]) -> u64 {
     let at = ternaries.len()
+
     while at > 0 {
         at -= 1
-        if !ternaries[at].has_alternative { return at }
+
+        if !ternaries[at].has_alternative {
+            return at
+        }
     }
+
     0
 }
 
 priv fn follows_ternary_operator(document: DocumentProps, index: u64) -> bool {
-    if previous_significant(document.tokens, index) is .Some(before) { is_ternary_operator(document, before) } else { false }
+    if previous_significant(document.tokens, index) is .Some(before) {
+        is_ternary_operator(document, before)
+    } else {
+        false
+    }
 }

@@ -1,54 +1,122 @@
 namespace qmlfmt
 
 priv const STATEMENT_HEADS: [str; 4] = ["if", "for", "while", "with"]
-priv const NEWLINE_SENSITIVE_WORDS: [str; 6] = ["return", "break", "continue", "throw", "yield", "async"]
+priv const NEWLINE_SENSITIVE_WORDS: [str; 6] =
+    ["return", "break", "continue", "throw", "yield", "async"]
 
-pub fn ensure_same_content(source: [u8], source_tokens: [TokenProps], output: [u8]) fails { FormatErrorEnum } {
+pub fn ensure_same_content(
+    source: [u8],
+    source_tokens: [TokenProps],
+    output: [u8],
+)
+    fails { FormatErrorEnum }
+{
     let output_tokens = lex(output)?
     let shared = std.num.min(source_tokens.len(), output_tokens.len())
+
     for index in 0..shared {
         let before = source_tokens[index]
         let after = output_tokens[index]
-        let is_same = before.kind == after.kind && std.bytes.eq(token_text(source, before), token_text(output, after))
-        if !is_same || !keeps_line_semantics(source, source_tokens, index, after.newlines_before) {
+        let is_same = before.kind == after.kind
+            && std.bytes
+            .eq(token_text(source, before), token_text(output, after))
+
+        if !is_same
+            || !keeps_line_semantics(
+                source,
+                source_tokens,
+                index,
+                after.newlines_before,
+            )
+        {
             fail FormatErrorEnum.ContentChanged { at: before.start }
         }
     }
-    if source_tokens.len() != output_tokens.len() { fail FormatErrorEnum.ContentChanged { at: source.len() } }
+
+    if source_tokens.len() != output_tokens.len() {
+        fail FormatErrorEnum.ContentChanged { at: source.len() }
+    }
 }
 
-priv fn keeps_line_semantics(source: [u8], tokens: [TokenProps], index: u64, newlines_after: u64) -> bool {
-    if index == 0 { return true }
+priv fn keeps_line_semantics(
+    source: [u8],
+    tokens: [TokenProps],
+    index: u64,
+    newlines_after: u64,
+) -> bool {
+    if index == 0 {
+        return true
+    }
+
     let had_newline = tokens[index].newlines_before > 0
     let has_newline = newlines_after > 0
-    if had_newline == has_newline { return true }
-    if had_newline {
-        return token_is_any(source, tokens[index], ["{", "}", "else", "catch", "finally"]) || follows_statement_head(source, tokens, index)
+    if had_newline == has_newline {
+        return true
     }
-    if token_is(source, tokens[index], "}") { return true }
+
+    if had_newline {
+        return token_is_any(
+            source,
+            tokens[index],
+            ["{", "}", "else", "catch", "finally"],
+        ) || follows_statement_head(source, tokens, index)
+    }
+
+    if token_is(source, tokens[index], "}") {
+        return true
+    }
+
     allows_line_break(source, tokens, index)
 }
 
-pub fn allows_line_break(source: [u8], tokens: [TokenProps], index: u64) -> bool {
-    if token_is_any(source, tokens[index - 1], ["{", ";"]) { return true }
-    !is_keyword(source, tokens, index - 1, NEWLINE_SENSITIVE_WORDS) && !token_is_any(source, tokens[index], ["++", "--", "=>"])
+pub fn allows_line_break(
+    source: [u8],
+    tokens: [TokenProps],
+    index: u64,
+) -> bool {
+    if token_is_any(source, tokens[index - 1], ["{", ";"]) {
+        return true
+    }
+
+    !is_keyword(source, tokens, index - 1, NEWLINE_SENSITIVE_WORDS)
+        && !token_is_any(source, tokens[index], ["++", "--", "=>"])
 }
 
-priv fn follows_statement_head(source: [u8], tokens: [TokenProps], index: u64) -> bool {
-    if is_keyword(source, tokens, index - 1, ["else", "do"]) { return true }
-    if !token_is(source, tokens[index - 1], ")") { return false }
+priv fn follows_statement_head(
+    source: [u8],
+    tokens: [TokenProps],
+    index: u64,
+) -> bool {
+    if is_keyword(source, tokens, index - 1, ["else", "do"]) {
+        return true
+    }
+
+    if !token_is(source, tokens[index - 1], ")") {
+        return false
+    }
+
     let depth: u64 = 0
     let at = index
+
     while at > 0 {
         at -= 1
-        if token_is(source, tokens[at], ")") { depth += 1 }
+
+        if token_is(source, tokens[at], ")") {
+            depth += 1
+        }
+
         if token_is(source, tokens[at], "(") {
             depth -= 1
+
             if depth == 0 {
-                let .Some(head) = previous_significant(tokens, at) else { return false }
+                let .Some(head) = previous_significant(tokens, at) else {
+                    return false
+                }
+
                 return is_keyword(source, tokens, head, STATEMENT_HEADS)
             }
         }
     }
+
     false
 }
