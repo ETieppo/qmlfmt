@@ -1,6 +1,6 @@
 # qmlfmt
 
-A formatter for QML files. It only changes whitespace: if the code itself would change, nothing is written.
+A formatter for QML files. It only changes whitespace.
 
 ## Install
 
